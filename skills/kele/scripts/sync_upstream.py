@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""安装或更新 grill-me、pstack、gstack 等上游技能。只使用 Python 标准库。"""
+"""安装或更新精选的轻量上游技能。只使用 Python 标准库。"""
 
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -13,18 +14,23 @@ from pathlib import Path
 
 MATTOCOCK_URL = "https://github.com/mattpocock/skills.git"
 GSTACK_URL = "https://github.com/garrytan/gstack.git"
-PSTACK_MARKET = "cursor/plugins"
-PSTACK_ID = "pstack@cursor-plugins"
+PSTACK_URL = "https://github.com/cursor/plugins.git"
 
-# grill-me、grill-with-docs、improve-codebase-architecture 会调用后面三项，缺了命令是空的。
 MATTOCOCK_SKILLS = (
     ("skills/productivity/grill-me", "grill-me"),
-    ("skills/productivity/grilling", "grilling"),
     ("skills/engineering/grill-with-docs", "grill-with-docs"),
-    ("skills/engineering/domain-modeling", "domain-modeling"),
     ("skills/engineering/improve-codebase-architecture", "improve-codebase-architecture"),
-    ("skills/engineering/codebase-design", "codebase-design"),
 )
+PSTACK_CORE = (
+    "poteto-mode",
+    "architect",
+    "interrogate",
+    "create-verification-skill",
+    "maintain-verification-skill",
+    "tdd",
+)
+GSTACK_SKILLS = ("guard",)
+EXPLICIT_SKILL = re.compile(r"(?m)^disable-model-invocation:\s*['\"]?true['\"]?\s*$")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,10 +41,13 @@ def main(argv: list[str] | None = None) -> int:
         default="all",
         help="all、mattpocock、pstack、gstack，可以用逗号分隔",
     )
+    parser.add_argument("--with-gstack", action="store_true", help="额外安装 gstack 的 guard，不运行 bun")
     args = parser.parse_args(argv)
     selected = parse_only(args.only)
     if selected is None:
         return 2
+    if args.with_gstack:
+        selected.add("gstack")
     failures: list[str] = []
     if not publish_local():
         failures.append("kele")
@@ -46,10 +55,10 @@ def main(argv: list[str] | None = None) -> int:
         if not sync_mattpocock():
             failures.append("mattpocock/skills")
     if "pstack" in selected:
-        if not sync_pstack(args.action):
+        if not sync_pstack():
             failures.append("pstack")
     if "gstack" in selected:
-        if not sync_gstack(args.action):
+        if not sync_gstack():
             failures.append("gstack")
     print("")
     if failures:
@@ -57,7 +66,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print("已处理完。新开一个对话，输入 /kele 。")
     print("Cursor 里如果同一个名字出现两次，选哪个都可以。")
-    print("pstack 在 Cursor 里还需要输入 /add-plugin pstack ，然后输入 /setup-pstack 。")
     return 0
 
 
@@ -77,7 +85,7 @@ def parse_only(raw: str) -> set[str] | None:
         return None
     selected = {aliases[item] for item in parts}
     if "all" in selected:
-        return {"mattpocock", "pstack", "gstack"}
+        return {"mattpocock", "pstack"}
     return selected
 
 
@@ -102,75 +110,85 @@ def sync_mattpocock() -> bool:
     return True
 
 
-def sync_pstack(action: str) -> bool:
-    print("正在同步 pstack")
-    print("Cursor 请在对话里输入 /add-plugin pstack")
-    if action == "install":
-        print("装好后输入 /setup-pstack")
-    claude = shutil.which("claude")
-    if claude is None:
-        print("没有找到 claude 命令。Claude Code 里请输入：")
-        print("/plugin marketplace add cursor/plugins")
-        if action == "update":
-            print("/plugin update pstack@cursor-plugins")
-        else:
-            print("/plugin install pstack@cursor-plugins")
-        return True
-    run([claude, "plugin", "marketplace", "add", PSTACK_MARKET, "--scope", "user"])
-    if action == "update":
-        result = run([claude, "plugin", "update", PSTACK_ID, "--scope", "user", "-y"])
-        if result.returncode != 0:
-            result = run([claude, "plugin", "install", PSTACK_ID, "--scope", "user", "-y"])
-    else:
-        result = run([claude, "plugin", "install", PSTACK_ID, "--scope", "user", "-y"])
-    if result.returncode != 0:
-        print("Claude Code 的 pstack 命令没有成功。可以稍后把上面的命令再跑一次。", file=sys.stderr)
-        return False
-    print("Claude Code 的 pstack 已处理。")
-    return True
-
-
-def sync_gstack(action: str) -> bool:
-    print("正在同步 gstack")
+def sync_pstack() -> bool:
+    print("正在同步 pstack 的显式技能")
     if shutil.which("git") is None:
         print("请先安装 Git：https://git-scm.com/downloads", file=sys.stderr)
         return False
-    if shutil.which("bun") is None:
-        print("没有找到 Bun，跳过 gstack。安装后再运行：https://bun.sh")
-        print_gstack_commands()
-        return True
-    if os.name == "nt" and shutil.which("node") is None:
-        print("Windows 上运行 gstack 还需要 Node.js：https://nodejs.org")
-        print_gstack_commands()
-        return True
-    bash = find_bash()
-    if bash is None:
-        print("没有找到 Git Bash，跳过 gstack 的 setup。")
-        print_gstack_commands()
-        return True
-    checkout = existing_gstack() or (Path.home() / "gstack")
-    if not (checkout / ".git").is_dir():
-        if not fetch_repo(GSTACK_URL, checkout, hard_reset=False, single_branch=True):
+    cache = Path.home() / ".cache" / "kele-skill" / "src" / "cursor-plugins"
+    if not fetch_sparse(PSTACK_URL, cache, ["pstack/skills"]):
+        return False
+    copied = []
+    for name in PSTACK_CORE:
+        source = cache / "pstack" / "skills" / name
+        skill = source / "SKILL.md"
+        if not skill.is_file():
+            print(f"上游目录变了，找不到 pstack/skills/{name}", file=sys.stderr)
             return False
-    elif action == "update":
-        result = run(["git", "-C", str(checkout), "pull", "--ff-only"], env=git_env())
+        if not explicit_skill(skill):
+            print(f"跳过 {name}：没有关闭自动触发。")
+            continue
+        if not copy_skill(source, name):
+            return False
+        copied.append(name)
+    if not copied:
+        print("没有可安装的 pstack 显式技能。", file=sys.stderr)
+        return False
+    print("已安装：" + "、".join(copied))
+    return True
+
+
+def sync_gstack() -> bool:
+    print("正在同步 gstack 的 guard，不运行安装脚本")
+    if shutil.which("git") is None:
+        print("请先安装 Git：https://git-scm.com/downloads", file=sys.stderr)
+        return False
+    cache = Path.home() / ".cache" / "kele-skill" / "src" / "gstack"
+    if not fetch_repo(GSTACK_URL, cache, hard_reset=True, single_branch=True):
+        return False
+    copied = []
+    for name in GSTACK_SKILLS:
+        source = cache / name
+        if not (source / "SKILL.md").is_file():
+            print(f"找不到 gstack 的 {name}", file=sys.stderr)
+            return False
+        if not copy_skill(source, name):
+            return False
+        copied.append(name)
+    print("已安装：" + "、".join(copied))
+    print("没有运行 gstack 的 setup，也不会执行 bun install。")
+    return True
+
+
+def explicit_skill(path: Path) -> bool:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return False
+    if not text.startswith("---"):
+        return False
+    end = text.find("\n---", 3)
+    front = text[:end] if end != -1 else text[:2000]
+    return EXPLICIT_SKILL.search(front) is not None
+
+
+def fetch_sparse(url: str, dest: Path, paths: list[str]) -> bool:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not (dest / ".git").is_dir():
+        if dest.exists():
+            shutil.rmtree(dest)
+        command = ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", url, str(dest)]
+        result = run(command, env=git_env())
         if result.returncode != 0:
-            print("gstack 代码未能快进，继续用当前这份运行 setup。")
-    print("gstack 的 setup 可能要几分钟。")
-    ok = True
-    for host in ("claude", "cursor"):
-        if not run_gstack_setup(bash, checkout, host):
-            print(f"gstack 安装到 {host} 失败。", file=sys.stderr)
-            ok = False
-    if ok:
-        print(f"gstack 已处理：{checkout}")
-    return ok
-
-
-def print_gstack_commands() -> None:
-    print("git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/gstack")
-    print("cd ~/gstack && bash ./setup --host claude")
-    print("cd ~/gstack && bash ./setup --host cursor")
+            print(f"克隆失败：{url}", file=sys.stderr)
+            return False
+    elif not fetch_repo(url, dest, hard_reset=True):
+        return False
+    result = run(["git", "-C", str(dest), "sparse-checkout", "set", *paths], env=git_env())
+    if result.returncode != 0:
+        print(f"无法只检出 {', '.join(paths)}", file=sys.stderr)
+        return False
+    return True
 
 
 def fetch_repo(url: str, dest: Path, hard_reset: bool, single_branch: bool = False) -> bool:
@@ -250,56 +268,6 @@ def copy_skill(source: Path, name: str) -> bool:
 def skill_roots() -> tuple[Path, Path]:
     home = Path.home()
     return (home / ".cursor" / "skills", home / ".claude" / "skills")
-
-
-def existing_gstack() -> Path | None:
-    for candidate in (
-        Path.home() / "gstack",
-        Path.home() / ".claude" / "skills" / "gstack",
-        Path.home() / ".cursor" / "skills" / "gstack",
-        Path.home() / ".gstack" / "repos" / "gstack",
-    ):
-        if (candidate / ".git").is_dir() and (candidate / "setup").is_file():
-            return candidate
-    return None
-
-
-def find_bash() -> str | None:
-    if os.name != "nt":
-        return shutil.which("bash")
-    program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
-    program_files_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
-    for candidate in (
-        Path(program_files) / "Git" / "bin" / "bash.exe",
-        Path(program_files_x86) / "Git" / "bin" / "bash.exe",
-    ):
-        if candidate.is_file():
-            return str(candidate)
-    found = shutil.which("bash")
-    if found and "system32" not in found.lower():
-        return found
-    return None
-
-
-def run_gstack_setup(bash: str, checkout: Path, host: str) -> bool:
-    if host not in {"claude", "cursor"}:
-        return False
-    quoted = sh_quote(to_bash_path(checkout, bash))
-    result = run([bash, "-lc", f"cd {quoted} && ./setup --host {host}"], env=git_env())
-    return result.returncode == 0
-
-
-def to_bash_path(path: Path, bash: str) -> str:
-    if os.name != "nt":
-        return str(path)
-    drive, rest = os.path.splitdrive(str(path.resolve()))
-    rest = rest.replace("\\", "/")
-    prefix = "/mnt/" if "system32" in bash.lower() else "/"
-    return f"{prefix}{drive[0].lower()}{rest}"
-
-
-def sh_quote(value: str) -> str:
-    return "'" + value.replace("'", "'\\''") + "'"
 
 
 def git_env() -> dict[str, str]:

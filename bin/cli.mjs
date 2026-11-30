@@ -5,16 +5,27 @@ import process from 'node:process';
 
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
 const auto = args.includes('--all');
+const withGstack = args.includes('--with-gstack');
 const command = args.find((arg) => !arg.startsWith('-')) ?? 'install';
 
-const agents = ['-a', 'cursor', '-a', 'claude-code'];
+const agents = ['-a', 'cursor', 'claude-code'];
+const mattpocockSkills = ['grill-me', 'grill-with-docs', 'improve-codebase-architecture'];
+const pstackSkills = [
+  'poteto-mode',
+  'architect',
+  'interrogate',
+  'create-verification-skill',
+  'maintain-verification-skill',
+  'tdd',
+];
+
+function skillFlags(names) {
+  return names.flatMap((name) => ['--skill', name]);
+}
 
 function runSkills(skillsArgs) {
   const useShell = process.platform === 'win32';
-  const commandArgs = ['--yes', 'skills', ...skillsArgs].map((arg) => {
-    if (useShell && arg === '*') return '"*"';
-    return arg;
-  });
+  const commandArgs = ['--yes', 'skills', ...skillsArgs];
   return new Promise((resolve, reject) => {
     const child = spawn(useShell ? 'npx.cmd' : 'npx', commandArgs, {
       stdio: 'inherit',
@@ -43,38 +54,21 @@ async function installRepo() {
   if (code !== 0) process.exit(code);
 }
 
-async function installUpstream() {
+async function installUpstream(includeGstack) {
   const steps = [
-    [
-      'add',
-      'mattpocock/skills',
-      '-g',
-      '-y',
-      ...agents,
-      '--skill',
-      'grill-me',
-      '--skill',
-      'grill-with-docs',
-      '--skill',
-      'improve-codebase-architecture',
-      '--skill',
-      'grilling',
-      '--skill',
-      'domain-modeling',
-      '--skill',
-      'codebase-design',
-    ],
+    ['add', 'mattpocock/skills', '-g', '-y', ...agents, ...skillFlags(mattpocockSkills)],
     [
       'add',
       'https://github.com/cursor/plugins/tree/main/pstack',
       '-g',
       '-y',
       ...agents,
-      '--skill',
-      '*',
+      ...skillFlags(pstackSkills),
     ],
-    ['add', 'garrytan/gstack', '-g', '-y', ...agents, '--skill', '*'],
   ];
+  if (includeGstack) {
+    steps.push(['add', 'garrytan/gstack', '-g', '-y', ...agents, '--skill', 'guard']);
+  }
   for (const step of steps) {
     const code = await runSkills(step);
     if (code !== 0) process.exit(code);
@@ -82,11 +76,10 @@ async function installUpstream() {
 }
 
 async function askUpstream() {
-  console.log('是否一并安装推荐的上游技能？');
+  console.log('是否一并安装推荐的轻量上游技能？');
   console.log('grill-me、grill-with-docs、improve-codebase-architecture');
-  console.log('以及它们要调用的 grilling、domain-modeling、codebase-design');
-  console.log('pstack');
-  console.log('gstack');
+  console.log('pstack：poteto-mode、architect、interrogate、create-verification-skill、maintain-verification-skill、tdd');
+  console.log('gstack 较重。需要时再运行：npx kele-ai --with-gstack');
   if (!process.stdin.isTTY) {
     console.log('当前没有交互终端，已跳过上游。要一起安装请运行：npx kele-ai --all');
     return false;
@@ -110,11 +103,11 @@ async function main() {
     return;
   }
   if (command !== 'install') {
-    console.error('用法：npx kele-ai [install] [--all] | npx kele-ai update');
+    console.error('用法：npx kele-ai [install] [--all] [--with-gstack] | npx kele-ai update');
     process.exit(1);
   }
   await installRepo();
-  if (auto || (await askUpstream())) await installUpstream();
+  if (auto || withGstack || (await askUpstream())) await installUpstream(withGstack);
   done('install');
 }
 

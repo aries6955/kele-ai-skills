@@ -14,7 +14,7 @@ disable-model-invocation: true
 
 在目标项目根目录执行 `python skills/kele/scripts/discover.py`。当前目录不是本仓库时，改为执行本技能目录下的 `scripts/discover.py`，工作目录仍是目标项目。
 
-读完 JSON 再往下。此时不要读 `references/`。`project` 区分空项目和老项目，`modules` 是六项已有或缺失，`upstream` 是 grill-me、gstack、pstack 的路径。
+读完 JSON 再往下。此时不要读 `references/`。`project` 区分空项目和老项目，`modules` 是六项已有或缺失，`upstream` 是 grill-me、gstack、pstack 的路径。`pstack.map` 给出 poteto-mode、setup-pstack、architect、interrogate、create-verification-skill 的具体路径。
 
 ### 决定跑哪些
 

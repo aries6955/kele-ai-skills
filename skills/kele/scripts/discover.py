@@ -27,6 +27,7 @@ SKIP_DIRS = {
     "dist",
     "node_modules",
     "out",
+    "skills",
     "target",
     "vendor",
     "venv",
@@ -100,6 +101,7 @@ JS_FRAMEWORKS = {
     "react": "React",
     "react-native": "React Native",
     "svelte": "Svelte",
+    "tailwindcss": "Tailwind",
     "vite": "Vite",
     "vue": "Vue",
 }
@@ -118,8 +120,23 @@ UPSTREAM_NAMES = (
     "grill-me",
     "grill-with-docs",
     "improve-codebase-architecture",
-    "pstack",
     "gstack",
+)
+PSTACK_SKILL_NAMES = (
+    "pstack",
+    "poteto-mode",
+    "setup-pstack",
+    "architect",
+    "interrogate",
+    "create-verification-skill",
+)
+PSTACK_PRIMARY = (
+    "create-verification-skill",
+    "interrogate",
+    "architect",
+    "poteto-mode",
+    "pstack",
+    "setup-pstack",
 )
 
 
@@ -148,6 +165,8 @@ def scan(root: Path) -> dict:
         "testing": False,
         "deploy": False,
         "root_index": False,
+        "gitignore_env": False,
+        "env_example": False,
         "files": 0,
     }
     for dirpath, dirnames, filenames in os.walk(root):
@@ -176,7 +195,7 @@ def scan(root: Path) -> dict:
         "modules": {
             "需求文档": flag(state["requirements"]),
             "架构/Lint": flag(state["architecture"] or state["lint"]),
-            "安全配置": flag(state["security"]),
+            "安全配置": flag(state["security"] or (state["gitignore_env"] and state["env_example"])),
             "测试/验证": flag(state["testing"]),
             "部署运维": flag(state["deploy"]),
             "根索引文件": flag(state["root_index"]),
@@ -241,6 +260,12 @@ def note_file(state: dict, path: Path, rel: str, name: str) -> None:
         state["frameworks"].add("Android")
     if lower == "podfile":
         state["frameworks"].add("iOS")
+    if lower.startswith("tailwind.config."):
+        state["frameworks"].add("Tailwind")
+    if lower == ".gitignore" and gitignore_ignores_env(read_head(path, 200_000)):
+        state["gitignore_env"] = True
+    if lower == ".env.example":
+        state["env_example"] = True
     if is_requirements(rel, name):
         state["requirements"] = True
     if is_architecture(rel):
@@ -311,12 +336,31 @@ def read_composer(state: dict, path: Path) -> None:
 
 def is_requirements(rel: str, name: str) -> bool:
     lower = name.lower()
-    if lower in {"prd.md", "requirements.md", "requirement.md", "spec.md", "product.md"}:
+    if lower in {"prd.md", "task_plan.md", "requirements.md", "requirement.md", "spec.md", "product.md"}:
         return True
     if name in {"需求.md", "需求文档.md", "产品需求.md"}:
         return True
-    parts = [part.lower() for part in rel.split("/")[:-1]]
-    return "requirements" in parts or "prd" in parts
+    parts = [part.lower() for part in rel.split("/")]
+    if lower.endswith(".md"):
+        for index in range(len(parts) - 1):
+            if parts[index] == "docs" and parts[index + 1] == "specs":
+                return True
+    parents = parts[:-1]
+    return "requirements" in parents or "prd" in parents
+
+
+def gitignore_ignores_env(text: str) -> bool:
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith("!"):
+            continue
+        token = line.replace("\\", "/").lstrip("/")
+        if token in {".env", ".env.*", ".env*", "**/.env", "**/.env.*", "*.env"}:
+            return True
+        name = token.split("/")[-1]
+        if name in {".env", ".env.*", ".env*", "*.env"}:
+            return True
+    return False
 
 
 def is_architecture(rel: str) -> bool:
@@ -436,51 +480,91 @@ def find_upstream() -> dict:
         home / ".claude" / "plugins" / "cache",
         home / ".claude" / "plugins" / "marketplaces",
     ]
-    found = {
-        "cursor": search_roots(cursor_roots),
-        "claude": search_roots(claude_roots),
-    }
+    cursor_found, cursor_pstack = search_roots(cursor_roots)
+    claude_found, claude_pstack = search_roots(claude_roots)
     shared_gstack = shared_gstack_path()
     result = {}
     for name in UPSTREAM_NAMES:
-        cursor = found["cursor"].get(name)
-        claude = found["claude"].get(name)
+        cursor = cursor_found.get(name)
+        claude = claude_found.get(name)
         if name == "gstack" and shared_gstack:
             cursor = cursor or shared_gstack
             claude = claude or shared_gstack
         result[name] = {"cursor": cursor, "claude": claude}
+    result["pstack"] = {
+        "cursor": primary_pstack(cursor_pstack),
+        "claude": primary_pstack(claude_pstack),
+        "map": {"cursor": cursor_pstack, "claude": claude_pstack},
+    }
     return result
 
 
-def search_roots(roots: list[Path]) -> dict[str, str]:
+def primary_pstack(paths: dict[str, str]) -> str | None:
+    for name in PSTACK_PRIMARY:
+        if name in paths:
+            return paths[name]
+    return None
+
+
+def search_roots(roots: list[Path]) -> tuple[dict[str, str], dict[str, str]]:
     found: dict[str, str] = {}
     ranks: dict[str, tuple] = {}
+    pstack: dict[str, str] = {}
+    pstack_ranks: dict[str, tuple] = {}
     for root in roots:
         if not root.is_dir():
             continue
-        seen = 0
-        for dirpath, dirnames, _filenames in os.walk(root):
-            seen += 1
-            current = Path(dirpath)
-            depth = len(current.relative_to(root).parts)
-            dirnames[:] = [name for name in dirnames if name not in {".git", "node_modules"}]
-            if depth >= 5 or seen > 2000:
+        seen_dirs = 0
+        seen_real: set[str] = set()
+        for dirpath, dirnames, _filenames in os.walk(root, followlinks=True):
+            real = os.path.realpath(dirpath)
+            if real in seen_real:
                 dirnames.clear()
-            for name in UPSTREAM_NAMES:
-                if name in found and ranks.get(name, (99,))[0] == 0:
-                    continue
-                if not accept_upstream(current, name):
-                    continue
-                rank = upstream_rank(current)
-                if name not in ranks or rank < ranks[name]:
-                    found[name] = str(current)
-                    ranks[name] = rank
-    return found
+                continue
+            seen_real.add(real)
+            seen_dirs += 1
+            current = Path(dirpath)
+            try:
+                depth = len(current.relative_to(root).parts)
+            except ValueError:
+                depth = 0
+            dirnames[:] = [name for name in dirnames if name not in {".git", "node_modules"}]
+            if depth >= 5 or seen_dirs > 2000:
+                dirnames.clear()
+            note_upstream(current, found, ranks)
+            note_pstack(current, pstack, pstack_ranks)
+    return found, pstack
+
+
+def note_upstream(current: Path, found: dict[str, str], ranks: dict[str, tuple]) -> None:
+    for name in UPSTREAM_NAMES:
+        if name in found and ranks.get(name, (99,))[0] == 0:
+            continue
+        if not accept_upstream(current, name):
+            continue
+        rank = upstream_rank(current)
+        if name not in ranks or rank < ranks[name]:
+            found[name] = str(current)
+            ranks[name] = rank
+
+
+def note_pstack(current: Path, found: dict[str, str], ranks: dict[str, tuple]) -> None:
+    name = current.name
+    if name not in PSTACK_SKILL_NAMES or not accept_pstack_dir(current):
+        return
+    rank = upstream_rank(current)
+    if name not in ranks or rank < ranks[name]:
+        found[name] = str(current)
+        ranks[name] = rank
+
+
+def accept_pstack_dir(path: Path) -> bool:
+    if path.name == "pstack":
+        return _is_pstack(path)
+    return (path / "SKILL.md").is_file()
 
 
 def accept_upstream(path: Path, name: str) -> bool:
-    if name == "pstack":
-        return _is_pstack(path)
     if name == "gstack":
         return _is_gstack(path)
     return path.name == name and (path / "SKILL.md").is_file()

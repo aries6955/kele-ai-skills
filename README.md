@@ -12,16 +12,26 @@
 npx kele-ai
 ```
 
-会先安装本仓库的 `kele` 和 `dune-init`，再询问要不要装推荐的上游技能。不想中途回答时：
+会先安装本仓库的 `kele` 和 `dune-init`，再询问要不要装推荐的轻量上游技能。不想中途回答时：
 
 ```bash
 npx kele-ai --all
 ```
 
+这只会安装 `grill-me`、`grill-with-docs`、`improve-codebase-architecture`，以及 pstack 里需要手动调用的 `poteto-mode`、`architect`、`interrogate`、`create-verification-skill`、`maintain-verification-skill`、`tdd`。不会安装 gstack，也不会跑它的 bun。
+
+需要 gstack 的 `guard` 时：
+
+```bash
+npx kele-ai --with-gstack
+```
+
+这条同样不运行 gstack 的 setup，也不执行 bun install。
+
 只装本仓库技能：
 
 ```bash
-npx skills add kuidream/kele-ai-skills -g
+npx skills add kuidream/kele-ai-skills -g -a cursor claude-code --skill kele --skill dune-init
 ```
 
 ## 更新
