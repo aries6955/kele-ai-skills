@@ -40,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
     if selected is None:
         return 2
     failures: list[str] = []
+    if not publish_local():
+        failures.append("kele")
     if "mattpocock" in selected:
         if not sync_mattpocock():
             failures.append("mattpocock/skills")
@@ -51,9 +53,9 @@ def main(argv: list[str] | None = None) -> int:
             failures.append("gstack")
     print("")
     if failures:
-        print("这些上游没有完成：" + "、".join(failures))
+        print("这些没有完成：" + "、".join(failures))
         return 1
-    print("上游技能已处理完。新开一个对话，输入 / 查看。")
+    print("已处理完。新开一个对话，输入 /kele 。")
     print("Cursor 里如果同一个名字出现两次，选哪个都可以。")
     print("pstack 在 Cursor 里还需要输入 /add-plugin pstack ，然后输入 /setup-pstack 。")
     return 0
@@ -212,6 +214,23 @@ def remote_default_branch(url: str) -> str:
     return ""
 
 
+def publish_local() -> bool:
+    here = Path(__file__).resolve()
+    repo = here.parents[3]
+    if here.parents[2].name != "skills" or not (repo / "README.md").is_file():
+        print("不是本仓库的检出，跳过复制 kele。请在克隆下来的仓库里运行。")
+        return True
+    ok = True
+    for name in ("kele", "dune-init"):
+        source = repo / "skills" / name
+        if not (source / "SKILL.md").is_file():
+            print(f"{name} 还没有 SKILL.md，这次不复制。")
+            continue
+        if not copy_skill(source, name):
+            ok = False
+    return ok
+
+
 def copy_skill(source: Path, name: str) -> bool:
     if not name.replace("-", "").isalnum() or name.startswith("-") or name.endswith("-") or "--" in name:
         print(f"技能名不合法：{name}", file=sys.stderr)
@@ -219,6 +238,8 @@ def copy_skill(source: Path, name: str) -> bool:
     for root in skill_roots():
         root.mkdir(parents=True, exist_ok=True)
         dest = root / name
+        if source.resolve() == dest.resolve():
+            continue
         if dest.exists():
             shutil.rmtree(dest)
         shutil.copytree(source, dest, ignore=shutil.ignore_patterns(".git", "__pycache__"))

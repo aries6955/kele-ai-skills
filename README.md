@@ -1,54 +1,29 @@
-# kele-skill
+# kele
 
-给用 Cursor 或 Claude Code 做项目的人用的技能包。
+平时不用管。需要搭项目或补缺口时，在对话里输入 `/kele`。
 
-技能只有在你输入 `/技能名` 时才会运行。
+它不会自己出现。
 
-对外入口是 `skills/kele/`。项目初始化是单独的技能 `skills/dune-init/`。这两个技能的正文还没写。
+## 安装
 
-## 先安装
+先装好 [Python 3](https://www.python.org/downloads/) 和 [Git](https://git-scm.com/downloads)。要连 gstack 一起装，再装 [Bun](https://bun.sh)。Windows 上还要 [Node.js](https://nodejs.org)。
 
-- [Python 3](https://www.python.org/downloads/)
-- [Git](https://git-scm.com/downloads)
-- 要装 gstack 时，再安装 [Bun](https://bun.sh)。Windows 上还需要 [Node.js](https://nodejs.org)
-
-## 看当前项目缺什么
-
-在项目文件夹里运行：
+在本仓库文件夹里执行：
 
 ```bash
-python <本仓库路径>/skills/kele/scripts/discover.py
+python skills/kele/scripts/sync_upstream.py install
 ```
 
-会输出一份 JSON：空项目还是老项目、语言和框架、六块基础文件在不在，以及本机 Cursor / Claude Code 里有没有这些上游技能。
+这条命令把 `kele` 装进 Cursor 和 Claude Code，并拉取上游技能。装好后新开一个对话。
 
-## 安装或更新上游技能
+Cursor 里要用 pstack，再输入 `/add-plugin pstack`，然后输入 `/setup-pstack`。
+
+## 更新
 
 ```bash
-python <本仓库路径>/skills/kele/scripts/sync_upstream.py install
-python <本仓库路径>/skills/kele/scripts/sync_upstream.py update
+python skills/kele/scripts/sync_upstream.py update
 ```
 
-会处理：
+## 使用
 
-- [mattpocock/skills](https://github.com/mattpocock/skills) 的 `grill-me`、`grill-with-docs`、`improve-codebase-architecture`，以及它们要调用的 `grilling`、`domain-modeling`、`codebase-design`
-- [pstack](https://github.com/cursor/plugins/tree/main/pstack)。Claude Code 能自动装。Cursor 里请输入 `/add-plugin pstack`，然后输入 `/setup-pstack`
-- [gstack](https://github.com/garrytan/gstack)
-
-技能会复制到：
-
-- Cursor：`~/.cursor/skills`
-- Claude Code：`~/.claude/skills`
-
-## 以后写技能
-
-`skills/kele/SKILL.md` 和 `skills/dune-init/SKILL.md` 开头都要有 `disable-model-invocation: true`。这样只有输入 `/kele` 或 `/dune-init` 时才会运行。
-
-## 目录
-
-```text
-skills/kele/scripts/discover.py
-skills/kele/scripts/sync_upstream.py
-skills/kele/references/
-skills/dune-init/
-```
+在项目里输入 `/kele`。后面可以加一句人话，例如 `/kele 只补测试`，也可以不写。它先体检，给你一张短清单，你确认后才动手。
