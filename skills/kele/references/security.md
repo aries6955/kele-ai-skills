@@ -1,5 +1,14 @@
 # 安全
 
+## 最悲观原则（Assume Breach）
+
+默认服务器一定被攻破，IP 一定被扫到，密码早晚泄露。不靠隐藏，靠隔离兜底。
+
+- 核心私钥和业务密钥不进服务端数据库，不进 Git。
+- `.env` 必须写进 `.gitignore`。仓库只留 `.env.example`。
+- 后端接口只绑 `127.0.0.1`，对外只经反代。
+- `rm -rf`、`DROP TABLE`、`git reset --hard`、向 `main` 或 `master` 强推，没有用户明确同意就不执行。
+
 本机有 gstack，就先跑 `/guard`，再跑 `/cso`。按这两个技能自己的标准做完，结论追加到 `task_plan.md`。没有 gstack，就只做下面的硬约束，并在 `task_plan.md` 写明「未装 gstack」。
 
 硬约束和上游技能冲突时，硬约束优先。

@@ -129,9 +129,13 @@ PSTACK_SKILL_NAMES = (
     "architect",
     "interrogate",
     "create-verification-skill",
+    "maintain-verification-skill",
+    "tdd",
 )
 PSTACK_PRIMARY = (
     "create-verification-skill",
+    "maintain-verification-skill",
+    "tdd",
     "interrogate",
     "architect",
     "poteto-mode",
@@ -211,10 +215,6 @@ def note_dir(state: dict, name: str) -> None:
         state["testing"] = True
     if lower in {"adr", "architecture"}:
         state["architecture"] = True
-    if lower in {"prd", "requirements"}:
-        state["requirements"] = True
-    if lower in {"deploy", "helm", "infra", "k8s", "kubernetes", "terraform"}:
-        state["deploy"] = True
     if name.endswith((".xcodeproj", ".xcworkspace")):
         state["frameworks"].add("iOS")
 
@@ -266,7 +266,7 @@ def note_file(state: dict, path: Path, rel: str, name: str) -> None:
         state["gitignore_env"] = True
     if lower == ".env.example":
         state["env_example"] = True
-    if is_requirements(rel, name):
+    if is_requirements(path, rel):
         state["requirements"] = True
     if is_architecture(rel):
         state["architecture"] = True
@@ -334,19 +334,13 @@ def read_composer(state: dict, path: Path) -> None:
         state["frameworks"].add("Symfony")
 
 
-def is_requirements(rel: str, name: str) -> bool:
-    lower = name.lower()
-    if lower in {"prd.md", "task_plan.md", "requirements.md", "requirement.md", "spec.md", "product.md"}:
-        return True
-    if name in {"需求.md", "需求文档.md", "产品需求.md"}:
-        return True
-    parts = [part.lower() for part in rel.split("/")]
-    if lower.endswith(".md"):
-        for index in range(len(parts) - 1):
-            if parts[index] == "docs" and parts[index + 1] == "specs":
-                return True
-    parents = parts[:-1]
-    return "requirements" in parents or "prd" in parents
+def is_requirements(path: Path, rel: str) -> bool:
+    parts = rel.split("/")
+    if len(parts) != 3 or parts[0].lower() != "docs" or parts[1].lower() != "specs":
+        return False
+    if not parts[2].lower().endswith(".md"):
+        return False
+    return bool(read_head(path, 200_000).strip())
 
 
 def gitignore_ignores_env(text: str) -> bool:
@@ -366,7 +360,9 @@ def gitignore_ignores_env(text: str) -> bool:
 def is_architecture(rel: str) -> bool:
     name = rel.split("/")[-1].lower()
     parts = [part.lower() for part in rel.split("/")[:-1]]
-    if name in {"architecture.md", "design.md"}:
+    if name == "architecture.md":
+        return "/" not in rel
+    if name == "design.md":
         return True
     if name.startswith("adr-") and name.endswith(".md"):
         return True
@@ -399,6 +395,8 @@ def is_lint(name: str) -> bool:
 
 
 def is_security(rel: str, name: str) -> bool:
+    if name == "security.md":
+        return "/" not in rel
     if name in {
         ".gitleaks.toml",
         ".semgrep.yml",
@@ -408,7 +406,6 @@ def is_security(rel: str, name: str) -> bool:
         "dependabot.yml",
         "gitleaks.toml",
         "renovate.json",
-        "security.md",
         "semgrep.yml",
         "sonar-project.properties",
         "trivy.yaml",
@@ -439,31 +436,14 @@ def is_testing(rel: str, name: str) -> bool:
     }
 
 
-def is_deploy(rel: str, name: str) -> bool:
-    if name.startswith("dockerfile") or name in {
-        "app.yaml",
-        "appspec.yml",
-        "chart.yaml",
-        "cloudbuild.yaml",
-        "compose.yaml",
-        "compose.yml",
-        "docker-compose.yaml",
-        "docker-compose.yml",
-        "fly.toml",
-        "kustomization.yaml",
-        "kustomization.yml",
-        "netlify.toml",
-        "procfile",
-        "railway.toml",
-        "render.yaml",
-        "vercel.json",
-        "wrangler.toml",
-    }:
-        return True
-    parts = [part.lower() for part in rel.split("/")[:-1]]
-    if any(part in {"deploy", "helm", "infra", "k8s", "kubernetes", "terraform"} for part in parts):
-        return True
-    return name in {"deploy.yaml", "deploy.yml", "release.yaml", "release.yml"}
+def is_deploy(rel: str, _name: str) -> bool:
+    parts = rel.split("/")
+    if len(parts) != 2 or parts[0].lower() != "docs":
+        return False
+    doc = parts[1].lower()
+    if not doc.endswith(".md"):
+        return False
+    return doc == "deployment-guide.md" or doc.startswith("deploy")
 
 
 def find_upstream() -> dict:

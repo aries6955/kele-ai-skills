@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import readline from 'node:readline/promises';
 import process from 'node:process';
 
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
-const auto = args.includes('--all');
+const help = args.includes('--help') || args.includes('-h');
+const minimal = args.includes('--minimal');
 const withGstack = args.includes('--with-gstack');
 const command = args.find((arg) => !arg.startsWith('-')) ?? 'install';
 
@@ -75,19 +75,20 @@ async function installUpstream(includeGstack) {
   }
 }
 
-async function askUpstream() {
-  console.log('是否一并安装推荐的轻量上游技能？');
-  console.log('grill-me、grill-with-docs、improve-codebase-architecture');
-  console.log('pstack：poteto-mode、architect、interrogate、create-verification-skill、maintain-verification-skill、tdd');
-  console.log('gstack 较重。需要时再运行：npx kele-ai --with-gstack');
-  if (!process.stdin.isTTY) {
-    console.log('当前没有交互终端，已跳过上游。要一起安装请运行：npx kele-ai --all');
-    return false;
-  }
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const answer = (await rl.question('输入 y 安装，直接回车跳过：')).trim().toLowerCase();
-  rl.close();
-  return answer === 'y' || answer === 'yes' || answer === '是';
+function printHelp() {
+  console.log(`用法：
+  npx kele-ai                 安装本仓库技能，并装上精选的显式上游技能
+  npx kele-ai --minimal       只安装本仓库的 kele 和 dune-init
+  npx kele-ai --with-gstack   在默认安装之外再装 gstack 的 guard
+  npx kele-ai --all           与默认安装相同
+  npx kele-ai update          更新已安装的技能
+
+默认会装：
+  kele、dune-init
+  grill-me、grill-with-docs、improve-codebase-architecture
+  poteto-mode、architect、interrogate、create-verification-skill、maintain-verification-skill、tdd
+
+不装 gstack，也不整包拉入会自动触发的上游技能。需要 guard 时再加 --with-gstack。`);
 }
 
 function done(kind) {
@@ -96,6 +97,10 @@ function done(kind) {
 }
 
 async function main() {
+  if (help) {
+    printHelp();
+    return;
+  }
   if (command === 'update') {
     const code = await runSkills(['update', '-g', '-y']);
     if (code !== 0) process.exit(code);
@@ -103,11 +108,11 @@ async function main() {
     return;
   }
   if (command !== 'install') {
-    console.error('用法：npx kele-ai [install] [--all] [--with-gstack] | npx kele-ai update');
+    printHelp();
     process.exit(1);
   }
   await installRepo();
-  if (auto || withGstack || (await askUpstream())) await installUpstream(withGstack);
+  if (!minimal) await installUpstream(withGstack);
   done('install');
 }
 
