@@ -6,24 +6,32 @@
 
 ## 安装
 
-先装好 [Python 3](https://www.python.org/downloads/) 和 [Git](https://git-scm.com/downloads)。要连 gstack 一起装，再装 [Bun](https://bun.sh)。Windows 上还要 [Node.js](https://nodejs.org)。
-
-在本仓库文件夹里执行：
+全家桶一条命令：
 
 ```bash
-python skills/kele/scripts/sync_upstream.py install
+npx kele-ai
 ```
 
-这条命令把 `kele` 装进 Cursor 和 Claude Code，并拉取上游技能。装好后新开一个对话。
+会先安装本仓库的 `kele` 和 `dune-init`，再询问要不要装推荐的上游技能。不想中途回答时：
 
-Cursor 里要用 pstack，再输入 `/add-plugin pstack`，然后输入 `/setup-pstack`。
+```bash
+npx kele-ai --all
+```
+
+只装本仓库技能：
+
+```bash
+npx skills add kuidream/kele-ai-skills -g
+```
 
 ## 更新
 
 ```bash
-python skills/kele/scripts/sync_upstream.py update
+npx kele-ai update
 ```
+
+会把本仓库和已经装过的上游技能同步到最新版。
 
 ## 使用
 
-在项目里输入 `/kele`。后面可以加一句人话，例如 `/kele 只补测试`，也可以不写。它先体检，给你一张短清单，你确认后才动手。
+在 Cursor 或 Claude Code 里输入 `/kele`。后面可以加一句人话，例如 `/kele 只补测试`，也可以不写。它先体检，给你一张短清单，你确认后才动手。
