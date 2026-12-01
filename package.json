@@ -1,6 +1,6 @@
 {
   "name": "kele-ai",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "一键安装 kele。平时零打扰，需要时输入 /kele。",
   "type": "module",
   "license": "MIT",

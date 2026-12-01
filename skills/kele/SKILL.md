@@ -45,7 +45,7 @@ python3 skills/kele/scripts/discover.py || python skills/kele/scripts/discover.p
 
 一次只打开当前这一份。禁止把 `references/` 全部读进上下文。含前端且这一步会改页面时，再打开 `references/ui-ux.md`。纯后端和 CLI 不打开它。
 
-1. 需求：`grill-me` 有路径就读那个技能，没有就读 `references/specs.md`。这一步只问需求，最多 2 轮，合计不超过 10 个核心问题。每题先给推荐默认值，用户可以一键确认。问满就停，禁止再开一轮。第 1 轮必须包含「有哪些明确不做、要写进 docs/out-of-scope/ 的功能？」用户按默认值确认时，该题的推荐默认值也要写入 `docs/out-of-scope/`。`grill-me` 若指示调用 `grilling`，先看本机有没有这个技能。没有就立刻改走 `references/specs.md` 的决策树，不报错，不中断，也不安装。本仓库刻意不装 `grilling`，因为它会隐式触发。这一轮不能代替开发追问。
+1. 需求：`grill-me` 有路径就读那个技能，没有就读 `references/specs.md`。这一步只问需求，最多 2 轮，合计不超过 10 个核心问题。每题先给推荐默认值，用户可以一键确认。问满就停，禁止再开一轮。第 1 轮必须包含「有哪些明确不做、要写进 docs/out-of-scope/ 的功能？」用户按默认值确认时，该题的推荐默认值也要写入 `docs/out-of-scope/`。`grill-me` 若指示调用 `grilling`，先看本机有没有这个技能。没有就立刻改走 `references/specs.md` 的决策树，不报错，不中断，也不安装。本仓库刻意不装 `grilling`，因为它会隐式触发。这一轮不能代替开发追问。已有代码且这一步要补缺失的 `docs/specs/` 时，必须执行 `references/specs.md`「老项目」里的硬规则；当时没打开这份，就先打开这一处再落盘。
 2. 架构：这一步就是开发。只要这次要改业务代码，先调用 `grill-me`，再读 `references/architecture.md` 里开发追问之后的架构规则。需求步问过也要再调用一次。清单里没有架构步、但这次仍会改业务代码时，同样先调用。`upstream.grill-me` 的 `cursor` 或 `claude` 有路径就打开并执行它。两条路径都空，才改走 `references/architecture.md` 的退化问题。`grill-me` 要调用未安装的 `grilling` 时，也改走退化问题，不报错，不中断，不安装。问完才写业务代码。它要交给 dune-init 时，再读与本技能同级的 `dune-init/SKILL.md`。仓库里的路径是 `skills/dune-init/SKILL.md`。没有正文就停在这一步并说明。只改文档、根索引或部署说明、不动业务代码时，不调用开发追问。
 3. 安全：`gstack` 有路径就跑 `/guard` 和 `/cso`，没有就读 `references/security.md`。
 4. 测试：读 `references/testing.md`。默认不跑 `interrogate`，也不并行拉起多个模型。只有用户这次明确要求审查时，才做一次单模型或轻量审查。超时、配额或任何失败立刻停止审查，用已经拿到的证据收尾。禁止挂起。
