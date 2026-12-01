@@ -24,6 +24,9 @@ function skillFlags(names) {
 }
 
 function runSkills(skillsArgs) {
+  if (skillsArgs[0] === 'add') {
+    console.log('若下方出现 skills.sh 的 Snyk 权限提示，属 Skill 含本地脚本的标准提醒，不会中断安装，全部源码开源透明');
+  }
   const useShell = process.platform === 'win32';
   const commandArgs = ['--yes', 'skills', ...skillsArgs];
   return new Promise((resolve, reject) => {

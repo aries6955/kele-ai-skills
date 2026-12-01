@@ -278,7 +278,7 @@ def note_file(state: dict, path: Path, rel: str, name: str) -> None:
         state["testing"] = True
     if is_deploy(rel, lower):
         state["deploy"] = True
-    if "/" not in rel and lower in {"readme.md", "readme.rst", "readme", "agents.md", "claude.md", "index.md"}:
+    if "/" not in rel and lower in {"agents.md", "claude.md"}:
         state["root_index"] = True
 
 
