@@ -45,7 +45,7 @@ python3 skills/kele/scripts/discover.py || python skills/kele/scripts/discover.p
 
 一次只打开当前这一份。禁止把 `references/` 全部读进上下文。含前端且这一步会改页面时，再打开 `references/ui-ux.md`。纯后端和 CLI 不打开它。
 
-1. 需求：`grill-me` 有路径就读那个技能，没有就读 `references/specs.md`。两条路都一样：最多 2 轮，合计不超过 10 个核心问题。每题先给推荐默认值，用户可以一键确认。问满就停，禁止再开一轮。`grill-me` 若指示调用 `grilling`，先看本机有没有这个技能。没有就立刻改走 `references/specs.md` 的决策树，不报错，不中断，也不安装。本仓库刻意不装 `grilling`，因为它会隐式触发。
+1. 需求：`grill-me` 有路径就读那个技能，没有就读 `references/specs.md`。两条路都一样：最多 2 轮，合计不超过 10 个核心问题。每题先给推荐默认值，用户可以一键确认。问满就停，禁止再开一轮。第 1 轮必须包含「有哪些明确不做、要写进 docs/out-of-scope/ 的功能？」用户按默认值确认时，该题的推荐默认值也要写入 `docs/out-of-scope/`。`grill-me` 若指示调用 `grilling`，先看本机有没有这个技能。没有就立刻改走 `references/specs.md` 的决策树，不报错，不中断，也不安装。本仓库刻意不装 `grilling`，因为它会隐式触发。
 2. 架构：读 `references/architecture.md`。它要交给 dune-init 时，再读与本技能同级的 `dune-init/SKILL.md`。仓库里的路径是 `skills/dune-init/SKILL.md`。没有正文就停在这一步并说明。
 3. 安全：`gstack` 有路径就跑 `/guard` 和 `/cso`，没有就读 `references/security.md`。
 4. 测试：读 `references/testing.md`。默认不跑 `interrogate`，也不并行拉起多个模型。只有用户这次明确要求审查时，才做一次单模型或轻量审查。超时、配额或任何失败立刻停止审查，用已经拿到的证据收尾。禁止挂起。
@@ -64,7 +64,8 @@ python3 skills/kele/scripts/sync_upstream.py install || python skills/kele/scrip
 
 清单里的每一步都达到它那份材料写明的完成标准。材料还没打开时也守住：
 
-- 需求没问完，不写业务代码。问完就落盘：确认的写入 `docs/specs/`，否决的连同理由写入 `docs/out-of-scope/`，进度写入 `task_plan.md`。
+- 需求没问完，不写业务代码。问完就落盘：确认的写入 `docs/specs/`，否决的连同理由写入 `docs/out-of-scope/`。
+- 仓库文档只保留 `docs/specs/`、`docs/out-of-scope/`、`docs/adr/`、`docs/deployment-guide.md`，以及根目录的 `AGENTS.md` 和 `CLAUDE.md`。
 - 不换老项目已经在用的栈。交给 dune-init 之后，动过的文件要能再解析，原来的构建仍通过。
 - `.env` 不进 Git。`rm -rf`、`DROP TABLE`、`git reset --hard`、向 `main` 或 `master` 强推，没有用户明确同意就不执行。
 - 没有真实运行输出或截图，测试步不算完成。禁止用宽松子串判断成功。失败的验证命令必须非零退出。

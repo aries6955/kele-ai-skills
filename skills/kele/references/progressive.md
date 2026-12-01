@@ -9,9 +9,8 @@
 - `docs/specs/` 里的规格文件
 - `docs/out-of-scope/` 里的否决记录
 - `docs/adr/` 里的决策文件
-- `task_plan.md`
 - 验证命令所在的文件
-- 部署说明文件，例如 `docs/deployment-guide.md`
+- `docs/deployment-guide.md`
 
 路径写到文件，不写到空目录，不写「尚未建立」。不复制 `skills/kele/references/` 的正文，也不复制 `skills/dune-init/SKILL.md`。
 
