@@ -34,3 +34,5 @@
 - 下一个会话读 `docs/specs/`、`docs/out-of-scope/` 和已有的 `docs/adr/` 就能接着做。
 
 做不到就撤回这一步：跟踪过的文件还原，新建写错的文件删掉。不改业务代码来圆文档。
+
+开发追问不在这一份里。要改业务代码时，按 `references/architecture.md` 开头的开发追问另问一轮。
