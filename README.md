@@ -2,7 +2,9 @@
 
 平时不用管。需要搭项目或补缺口时，在对话里输入 `/kele`。
 
-它不会自己出现。
+`/kele` 不会自己出现。`dune-init` 只在被点名时执行。
+
+新增一个还没有的功能时，会自动进入 `grill-me`，先追问再写代码。只改一句已有文案、占位提示或错别字时，不会进入 `grill-me`，也不会启动 `/kele`。
 
 ## 安装
 
@@ -12,9 +14,9 @@
 npx kele-ai
 ```
 
-会安装 `kele`、`dune-init`，以及这些需要时才调用的上游技能：`grill-me`、`grill-with-docs`、`improve-codebase-architecture`、`poteto-mode`、`architect`、`interrogate`、`create-verification-skill`、`maintain-verification-skill`、`tdd`。
+会安装 `kele`、`dune-init` 和 `grill-me`。`grill-me` 会在新增功能时自动进入。其余技能仍要时才调用：`grill-with-docs`、`improve-codebase-architecture`、`poteto-mode`、`architect`、`interrogate`、`create-verification-skill`、`maintain-verification-skill`、`tdd`。
 
-不安装 gstack，也不整包拉入会自动触发的上游技能。
+不安装 gstack，也不安装会自行触发的 `grilling`。
 
 只装本仓库：
 
@@ -38,8 +40,10 @@ npx kele-ai --with-gstack
 npx kele-ai update
 ```
 
-会把本仓库和已经装过的上游技能同步到最新版。
+会把本仓库和已经装过的上游技能同步到最新版。已经装过 `grill-me` 时，会换成新增功能时自动进入的版本。
 
 ## 使用
 
 在 Cursor 或 Claude Code 里输入 `/kele`。后面可以加一句人话，例如 `/kele 只补测试`，也可以不写。它先体检，给你一张短清单，你确认后才动手。
+
+新增功能不用输入 `/kele`，会直接进入 `grill-me`。只改一句已有文案时直接改。

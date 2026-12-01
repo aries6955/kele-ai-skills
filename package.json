@@ -1,7 +1,7 @@
 {
   "name": "kele-ai",
-  "version": "1.0.5",
-  "description": "一键安装 kele。平时零打扰，需要时输入 /kele。",
+  "version": "1.0.6",
+  "description": "一键安装 kele。/kele 只在输入时运行。新增功能时自动进入 grill-me。",
   "type": "module",
   "license": "MIT",
   "repository": "https://github.com/kuidream/kele-ai-skills",
@@ -10,7 +10,8 @@
   },
   "files": [
     "bin/",
-    "README.md"
+    "README.md",
+    "skills/grill-me/SKILL.md"
   ],
   "engines": {
     "node": ">=18"

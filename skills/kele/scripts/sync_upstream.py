@@ -17,7 +17,6 @@ GSTACK_URL = "https://github.com/garrytan/gstack.git"
 PSTACK_URL = "https://github.com/cursor/plugins.git"
 
 MATTOCOCK_SKILLS = (
-    ("skills/productivity/grill-me", "grill-me"),
     ("skills/engineering/grill-with-docs", "grill-with-docs"),
     ("skills/engineering/improve-codebase-architecture", "improve-codebase-architecture"),
 )
@@ -60,11 +59,13 @@ def main(argv: list[str] | None = None) -> int:
     if "gstack" in selected:
         if not sync_gstack():
             failures.append("gstack")
+    if not install_grill_me():
+        failures.append("grill-me")
     print("")
     if failures:
         print("这些没有完成：" + "、".join(failures))
         return 1
-    print("已处理完。新开一个对话，输入 /kele 。")
+    print("已处理完。新开一个对话，输入 /kele 。新增功能会自动进入 grill-me。")
     print("Cursor 里如果同一个名字出现两次，选哪个都可以。")
     return 0
 
@@ -81,7 +82,7 @@ def parse_only(raw: str) -> set[str] | None:
     }
     parts = {item.strip().lower() for item in raw.split(",") if item.strip()}
     if not parts or any(item not in aliases for item in parts):
-        print("只能填写 all、mattpocock、pstack、gstack。grill-me、grill-with-docs、improve-codebase-architecture 会一起安装。", file=sys.stderr)
+        print("只能填写 all、mattpocock、pstack、gstack。grill-with-docs 和 improve-codebase-architecture 会一起安装。grill-me 用自带正文。", file=sys.stderr)
         return None
     selected = {aliases[item] for item in parts}
     if "all" in selected:
@@ -157,6 +158,69 @@ def sync_gstack() -> bool:
         copied.append(name)
     print("已安装：" + "、".join(copied))
     print("没有运行 gstack 的 setup，也不会执行 bun install。")
+    return True
+
+
+def grill_me_roots() -> tuple[Path, ...]:
+    home = Path.home()
+    return (
+        home / ".cursor" / "skills",
+        home / ".claude" / "skills",
+        home / ".agents" / "skills",
+    )
+
+
+def grill_me_text() -> str | None:
+    # 与仓库里 skills/grill-me/SKILL.md 保持同一份正文。
+    path = Path(__file__).resolve().with_name("grill-me-skill.md")
+    if not path.is_file():
+        print("没有 grill-me 正文，无法安装。", file=sys.stderr)
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        print("无法读取 grill-me 正文。", file=sys.stderr)
+        return None
+    root = Path(__file__).resolve().parents[3]
+    canonical = root / "skills" / "grill-me" / "SKILL.md"
+    if (root / "package.json").is_file() and (root / "skills" / "kele" / "SKILL.md").is_file() and canonical.is_file():
+        try:
+            other = canonical.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            print("无法读取 grill-me 正本。", file=sys.stderr)
+            return None
+        if other != text:
+            print("grill-me 两份正文不一致。", file=sys.stderr)
+            return None
+    if not text.startswith("---\n"):
+        print("grill-me 缺少 frontmatter", file=sys.stderr)
+        return None
+    end = text.find("\n---\n", 3)
+    if end == -1:
+        print("grill-me frontmatter 没有结束", file=sys.stderr)
+        return None
+    front = text[:end]
+    if re.search(r"(?m)^disable-model-invocation:", front):
+        print("grill-me 不能关闭自动触发", file=sys.stderr)
+        return None
+    if not re.search(r"(?m)^name:\s*grill-me\s*$", front):
+        print("grill-me 名字不对", file=sys.stderr)
+        return None
+    if not text.endswith("\n"):
+        text += "\n"
+    return text
+
+
+def install_grill_me() -> bool:
+    text = grill_me_text()
+    if text is None:
+        return False
+    for root in grill_me_roots():
+        root.mkdir(parents=True, exist_ok=True)
+        dest = root / "grill-me"
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "SKILL.md").write_text(text, encoding="utf-8")
+        print(f"已写入 grill-me -> {dest}")
     return True
 
 

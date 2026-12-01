@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
 const help = args.includes('--help') || args.includes('-h');
@@ -9,7 +13,8 @@ const withGstack = args.includes('--with-gstack');
 const command = args.find((arg) => !arg.startsWith('-')) ?? 'install';
 
 const agents = ['-a', 'cursor', 'claude-code'];
-const mattpocockSkills = ['grill-me', 'grill-with-docs', 'improve-codebase-architecture'];
+const mattpocockSkills = ['grill-with-docs', 'improve-codebase-architecture'];
+const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const pstackSkills = [
   'poteto-mode',
   'architect',
@@ -42,6 +47,48 @@ function runSkills(skillsArgs) {
   });
 }
 
+function grillMeRoots() {
+  const home = homedir();
+  return [join(home, '.cursor', 'skills'), join(home, '.claude', 'skills'), join(home, '.agents', 'skills')];
+}
+
+export function readGrillMeSkill() {
+  const text = readFileSync(join(packageRoot, 'skills', 'grill-me', 'SKILL.md'), 'utf8');
+  if (!text.startsWith('---\n')) {
+    throw new Error('grill-me 缺少 frontmatter');
+  }
+  const end = text.indexOf('\n---\n', 3);
+  if (end === -1) {
+    throw new Error('grill-me frontmatter 没有结束');
+  }
+  const front = text.slice(0, end);
+  if (/^disable-model-invocation:/m.test(front)) {
+    throw new Error('grill-me 不能关闭自动触发');
+  }
+  if (!/^name:\s*grill-me\s*$/m.test(front)) {
+    throw new Error('grill-me 名字不对');
+  }
+  return text.endsWith('\n') ? text : `${text}\n`;
+}
+
+export function grillMeInstalled() {
+  return grillMeRoots().some((root) => existsSync(join(root, 'grill-me', 'SKILL.md')));
+}
+
+export function publishGrillMe() {
+  const text = readGrillMeSkill();
+  const written = [];
+  for (const root of grillMeRoots()) {
+    const destDir = join(root, 'grill-me');
+    mkdirSync(destDir, { recursive: true });
+    const dest = join(destDir, 'SKILL.md');
+    writeFileSync(dest, text);
+    written.push(dest);
+    console.log(`已写入 grill-me -> ${dest}`);
+  }
+  return written;
+}
+
 async function installRepo() {
   const code = await runSkills([
     'add',
@@ -55,6 +102,18 @@ async function installRepo() {
     'dune-init',
   ]);
   if (code !== 0) process.exit(code);
+}
+
+async function registerGrillMe() {
+  return runSkills([
+    'add',
+    'kuidream/kele-ai-skills',
+    '-g',
+    '-y',
+    ...agents,
+    '--skill',
+    'grill-me',
+  ]);
 }
 
 async function installUpstream(includeGstack) {
@@ -80,7 +139,7 @@ async function installUpstream(includeGstack) {
 
 function printHelp() {
   console.log(`用法：
-  npx kele-ai                 安装本仓库技能，并装上精选的显式上游技能
+  npx kele-ai                 安装本仓库技能，并装上精选上游技能
   npx kele-ai --minimal       只安装本仓库的 kele 和 dune-init
   npx kele-ai --with-gstack   在默认安装之外再装 gstack 的 guard
   npx kele-ai --all           与默认安装相同
@@ -88,15 +147,25 @@ function printHelp() {
 
 默认会装：
   kele、dune-init
-  grill-me、grill-with-docs、improve-codebase-architecture
+  grill-me（新增功能时自动进入；只改已有文案不会）
+  grill-with-docs、improve-codebase-architecture
   poteto-mode、architect、interrogate、create-verification-skill、maintain-verification-skill、tdd
 
-不装 gstack，也不整包拉入会自动触发的上游技能。需要 guard 时再加 --with-gstack。`);
+不装 gstack，也不安装 grilling。kele 只在输入 /kele 时运行，dune-init 只在被点名时运行。需要 guard 时再加 --with-gstack。`);
 }
 
-function done(kind) {
+function done(kind, grillMe) {
   const title = kind === 'update' ? '更新完成。' : '安装完成。';
-  console.log(`${title}平时零打扰，在 Cursor 或 Claude Code 里直接输入 /kele 即可启动。`);
+  const tail = grillMe ? '新增功能会自动进入 grill-me，只改已有文案不会。' : '';
+  console.log(`${title}输入 /kele 才会跑完整清单。${tail}`.trim());
+}
+
+async function installAutoGrillMe() {
+  const registered = await registerGrillMe();
+  publishGrillMe();
+  if (registered !== 0) {
+    console.log('GitHub 上的 grill-me 没有登记成功，已写入安装包里的正文。');
+  }
 }
 
 async function main() {
@@ -105,9 +174,11 @@ async function main() {
     return;
   }
   if (command === 'update') {
+    const hadGrillMe = grillMeInstalled();
     const code = await runSkills(['update', '-g', '-y']);
     if (code !== 0) process.exit(code);
-    done('update');
+    if (hadGrillMe) await installAutoGrillMe();
+    done('update', hadGrillMe);
     return;
   }
   if (command !== 'install') {
@@ -115,8 +186,23 @@ async function main() {
     process.exit(1);
   }
   await installRepo();
-  if (!minimal) await installUpstream(withGstack);
-  done('install');
+  if (!minimal) {
+    await installUpstream(withGstack);
+    await installAutoGrillMe();
+  }
+  done('install', !minimal);
 }
 
-main().catch(() => process.exit(1));
+function isDirectRun() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return pathToFileURL(resolve(entry)).href === import.meta.url;
+  }
+}
+
+if (isDirectRun()) {
+  main().catch(() => process.exit(1));
+}
