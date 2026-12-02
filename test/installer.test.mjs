@@ -110,9 +110,46 @@ test('入口只保留旁路和 plan，引用不超行数', () => {
     assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', name)) <= 80, name);
   }
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(manifest.version, '1.1.1');
+  assert.equal(manifest.version, '1.2.0');
   assert.equal(manifest.files.includes('skills/grill-me/SKILL.md'), false);
   assert.match(manifest.scripts.test, /python3/);
   assert.match(manifest.scripts.test, /\|\| python /);
   assert.doesNotMatch(manifest.description, /会自动进入/);
+});
+
+test('老项目需求核对只加载 spec-audit，不拉起全量初始化', () => {
+  const kele = readFileSync(join(root, 'skills', 'kele', 'SKILL.md'), 'utf8');
+  const readme = readFileSync(join(root, 'README.md'), 'utf8');
+  const auditPath = join(root, 'skills', 'kele', 'references', 'spec-audit.md');
+  assert.equal(existsSync(auditPath), true);
+  const audit = readFileSync(auditPath, 'utf8');
+  assert.ok(physicalLines(auditPath) <= 80);
+  assert.ok(physicalLines(join(root, 'skills', 'kele', 'SKILL.md')) <= 150);
+  const probeAt = kele.indexOf('## 先探测');
+  const routeAt = kele.indexOf('references/spec-audit.md');
+  assert.ok(routeAt !== -1 && probeAt !== -1 && routeAt < probeAt);
+  assert.match(
+    kele,
+    /用户要梳理老项目需求、核对需求与代码冲突或清理旧需求文档：仅加载 `references\/spec-audit\.md`，不体检，不拉起全量初始化。/,
+  );
+  assert.match(kele, /已进入需求核对的，不再出这张清单/);
+  assert.match(
+    readme,
+    /`\/kele 梳理老项目需求`、`\/kele 核对需求与代码冲突` 或 `\/kele 清理旧需求文档`：只核对需求与代码的差异并落文档，不拉起全量初始化。/,
+  );
+  assert.match(audit, /文档路径:行号/);
+  assert.match(audit, /代码路径:行号/);
+  assert.match(audit, /文档与代码冲突/);
+  assert.match(audit, /幽灵需求/);
+  assert.match(audit, /野生功能/);
+  assert.match(audit, /以代码为准（更新文档）/);
+  assert.match(audit, /以需求为准（代码有错，需修复）/);
+  assert.match(audit, /废弃砍掉（记入 `docs\/out-of-scope\/`）/);
+  assert.match(audit, /docs\/specs\//);
+  assert.match(audit, /严禁直接修改业务代码/);
+  assert.match(audit, /references\/plan\.md/);
+  assert.match(audit, /机械级代码修复计划/);
+  assert.match(audit, /获批之前不改业务代码/);
+  assert.match(audit, /不拉起全量初始化/);
+  assert.doesNotMatch(audit, /grill-me/);
 });
