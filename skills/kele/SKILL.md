@@ -1,6 +1,6 @@
 ---
 name: kele
-description: 用户输入 /kele 时才执行。改文案、调样式、小修缺陷、改名直接改。Plan 模式或功能开发、重构规划只读 plan.md，获批前不改文件。梳理老项目需求、核对需求与代码冲突或清理旧需求文档只加载 spec-audit.md，不拉起全量初始化。其它时候先体检，再按确认过的短清单推进。平时不自动出现。
+description: 用户输入 /kele 时才执行。改文案、调样式、小修缺陷、改名直接改。Plan 模式或功能开发、重构规划只读 plan.md，获批前不改文件。梳理老项目需求、核对需求与代码冲突或清理旧需求文档与 plan.md 同一优先级，只独立执行 spec-audit.md，严禁进入需求、架构、安全、测试、运维、索引这 6 步。其它时候先体检，再按确认过的短清单推进。平时不自动出现。
 disable-model-invocation: true
 ---
 
@@ -16,9 +16,9 @@ disable-model-invocation: true
 
 `/kele` 后面的意图已经明确是改文案、调样式、小修缺陷、改名：不出题，不出步骤清单，直接改。不读 `references/`。
 
-当前是 Plan 模式，或这句话是在做功能开发、重构的规划：只读 `references/plan.md`。不读其它 reference，不出步骤清单，获批前不改文件。
+当前是 Plan 模式，或这句话是在做功能开发、重构的规划：只读 `references/plan.md`。不读其它 reference，不出步骤清单，获批前不改文件。这句话若是梳理老项目需求、核对需求与代码冲突或清理旧需求文档，走下一条。
 
-用户要梳理老项目需求、核对需求与代码冲突或清理旧需求文档：仅加载 `references/spec-audit.md`，不体检，不拉起全量初始化。
+用户要梳理老项目需求、核对需求与代码冲突或清理旧需求文档：与上面的 `references/plan.md` 同一优先级。一旦命中，只独立执行 `references/spec-audit.md`，不体检，不拉起全量初始化。严禁拉起需求、架构、安全、测试、运维、索引这 6 步全流程。
 
 上面都不是，才继续下面的体检。
 
@@ -48,6 +48,8 @@ python3 skills/kele/scripts/discover.py || python skills/kele/scripts/discover.p
 4. 测试。对应「测试/验证」。
 5. 运维。对应「部署运维」。
 6. 索引。对应「根索引文件」。
+
+命中 `references/plan.md` 或 `references/spec-audit.md` 时，这 6 步不启动。
 
 没加话时：空项目跑齐 6 步；老项目只跑「缺失」和「已有（待核对）」的步，「已有」跳过。用户点了名，就以这句话为准。用户说某步不要，就去掉，后面的步骤继续。一步暂时做不了，也跳过并继续，不把整次停掉。
 

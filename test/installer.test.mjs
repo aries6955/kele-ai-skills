@@ -110,7 +110,7 @@ test('入口只保留旁路和 plan，引用不超行数', () => {
     assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', name)) <= 80, name);
   }
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(manifest.version, '1.2.0');
+  assert.equal(manifest.version, '1.2.1');
   assert.equal(manifest.files.includes('skills/grill-me/SKILL.md'), false);
   assert.match(manifest.scripts.test, /python3/);
   assert.match(manifest.scripts.test, /\|\| python /);
@@ -128,10 +128,11 @@ test('老项目需求核对只加载 spec-audit，不拉起全量初始化', () 
   const probeAt = kele.indexOf('## 先探测');
   const routeAt = kele.indexOf('references/spec-audit.md');
   assert.ok(routeAt !== -1 && probeAt !== -1 && routeAt < probeAt);
-  assert.match(
-    kele,
-    /用户要梳理老项目需求、核对需求与代码冲突或清理旧需求文档：仅加载 `references\/spec-audit\.md`，不体检，不拉起全量初始化。/,
-  );
+  assert.match(kele, /与上面的 `references\/plan\.md` 同一优先级/);
+  assert.match(kele, /一旦命中，只独立执行 `references\/spec-audit\.md`/);
+  assert.match(kele, /严禁拉起需求、架构、安全、测试、运维、索引这 6 步全流程/);
+  assert.match(kele, /命中 `references\/plan\.md` 或 `references\/spec-audit\.md` 时，这 6 步不启动/);
+  assert.match(kele, /这句话若是梳理老项目需求、核对需求与代码冲突或清理旧需求文档，走下一条/);
   assert.match(kele, /已进入需求核对的，不再出这张清单/);
   assert.match(
     readme,
@@ -153,6 +154,21 @@ test('老项目需求核对只加载 spec-audit，不拉起全量初始化', () 
   assert.match(audit, /不拉起全量初始化/);
   assert.match(audit, /推荐默认值单独判断/);
   assert.match(audit, /不按差异类别预设默认项/);
+  assert.match(audit, /即使还没有 `docs\/specs\/` 目录，也直接核对/);
+  assert.match(audit, /`README\.md`、`docs\/\*\*\/\*\.md`、规则文件/);
+  assert.match(audit, /交互弹窗逐项裁决/);
   assert.doesNotMatch(audit, /默认 [ABC]/);
   assert.doesNotMatch(audit, /grill-me/);
+  const specs = readFileSync(join(root, 'skills', 'kele', 'references', 'specs.md'), 'utf8');
+  const plan = readFileSync(join(root, 'skills', 'kele', 'references', 'plan.md'), 'utf8');
+  const askRule = /必须优先调用当前宿主的交互式提问工具：Cursor 的 `AskQuestion`、Claude Code 的 `AskUserQuestion`、Gemini CLI 的 `ask_user`、Antigravity 的交互提问面板/;
+  for (const text of [specs, plan, audit]) {
+    assert.match(text, askRule);
+    assert.match(text, /弹出可点选的选项卡片，第一项标注推荐默认/);
+    assert.match(text, /严禁只输出大段纯文本让用户打字回复/);
+    assert.match(text, /仅在无这些工具的纯命令行或无界面环境，才降级为纯文本提问/);
+    assert.doesNotMatch(text, /按默认值/);
+    assert.doesNotMatch(text, /回复确认即可/);
+    assert.doesNotMatch(text, /用户可以按推荐确认/);
+  }
 });
