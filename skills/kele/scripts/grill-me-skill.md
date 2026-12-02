@@ -1,15 +1,18 @@
 ---
 name: grill-me
-description: "用户要新增尚未实现的功能或能力时使用：先读本技能，按格式追问行为和边界，用户确认后再写代码。包括新增一个功能、加一个功能。只把已经显示的一句文字改掉时不要用。修缺陷、重构、改名时不要用。不要因此执行 kele 或 dune-init。Use when the user asks to add a feature or capability that is not implemented yet. Do not use for a one-line wording change."
+description: "给 kele 读的追问正文，不是单独入口。不要因为用户要新增功能就自行使用。不输入 /kele 时不要使用。一句已有文案、修缺陷、重构、改名时不要使用。Do not invoke this skill by itself."
+disable-model-invocation: true
 ---
 
 # grill-me
 
-正在执行 kele，或用户这句话里有 `/kele`：只按下面的格式做 kele 要的那一轮追问，然后回到 kele。不要在这里写业务代码，也不要停掉 kele 后面的步骤。
+这份正文随 kele 一起安装，由 kele 在执行时打开。它不是单独入口。
+
+正在执行 kele，或用户这句话里有 `/kele`：按下面的格式做这一轮追问，然后回到 kele。不要在这里写业务代码，也不要停掉 kele 后面的步骤。
 
 用户这句话点名了 dune-init：不要追问。
 
-上面两条都不成立：不要读 kele，不要读 dune-init，不要做部署、运维或全流程清单，也不要写 docs/specs、docs/out-of-scope、docs/adr 或部署文档。
+没有在执行 kele，用户这句话里也没有 `/kele`：不要追问，不要声明正在执行 grill-me。用户只说新增一个功能或加一个功能，也不进入这里。
 
 ## 不属于这里
 
