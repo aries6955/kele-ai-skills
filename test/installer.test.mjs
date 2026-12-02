@@ -151,5 +151,8 @@ test('老项目需求核对只加载 spec-audit，不拉起全量初始化', () 
   assert.match(audit, /机械级代码修复计划/);
   assert.match(audit, /获批之前不改业务代码/);
   assert.match(audit, /不拉起全量初始化/);
+  assert.match(audit, /推荐默认值单独判断/);
+  assert.match(audit, /不按差异类别预设默认项/);
+  assert.doesNotMatch(audit, /默认 [ABC]/);
   assert.doesNotMatch(audit, /grill-me/);
 });
