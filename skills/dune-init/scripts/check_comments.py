@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""检查 git diff 新增行和未跟踪源码里的可删注释。"""
+"""检查 git diff 新增行和未跟踪源码里的可删注释、文档字符串和 JSX 注释。"""
 
 from __future__ import annotations
 
+import ast
 import subprocess
 import sys
 from pathlib import Path
@@ -31,6 +32,7 @@ SLASH_EXT = {
     ".ts",
     ".tsx",
 }
+JSX_EXT = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}
 SOURCE_EXT = HASH_EXT | SLASH_EXT
 SKIP_PARTS = {"node_modules", "__pycache__", "dist", "build", "vendor", ".git"}
 
@@ -40,12 +42,14 @@ def main() -> int:
         return 0
     hits: list[str] = []
     seen: set[tuple[str, int, str]] = set()
+    added: dict[str, set[int]] = {}
     for args in (("diff", "--unified=0", "--no-color"), ("diff", "--cached", "--unified=0", "--no-color")):
         text = git_text(*args)
         if text is None:
             continue
         for path, line_no, line in parse_diff(text):
             record(hits, seen, path, line_no, line)
+            added.setdefault(path, set()).add(line_no)
     for path in untracked():
         file_path = Path(path)
         if file_path.suffix.lower() not in SOURCE_EXT or skipped(path):
@@ -56,20 +60,78 @@ def main() -> int:
             continue
         for line_no, line in enumerate(lines, start=1):
             record(hits, seen, path, line_no, line)
+            added.setdefault(path, set()).add(line_no)
+    for path, line_nos in added.items():
+        flag_semantic(hits, seen, path, line_nos)
     if not hits:
         return 0
     sys.stdout.write("\n".join(hits) + "\n")
     return 1
 
 
-def record(hits: list[str], seen: set[tuple[str, int, str]], path: str, line_no: int, line: str) -> None:
-    if skipped(path):
-        return
+def add_hit(hits: list[str], seen: set[tuple[str, int, str]], path: str, line_no: int, line: str) -> None:
     key = (path, line_no, line)
-    if key in seen or not deletable(line, Path(path).suffix.lower()):
+    if key in seen:
         return
     seen.add(key)
     hits.append(f"{path}:{line_no}: {MESSAGE}")
+
+
+def record(hits: list[str], seen: set[tuple[str, int, str]], path: str, line_no: int, line: str) -> None:
+    if skipped(path) or not deletable(line, Path(path).suffix.lower()):
+        return
+    add_hit(hits, seen, path, line_no, line)
+
+
+def flag_semantic(hits: list[str], seen: set[tuple[str, int, str]], path: str, line_nos: set[int]) -> None:
+    if skipped(path) or not line_nos:
+        return
+    ext = Path(path).suffix.lower()
+    if ext != ".py" and ext not in JSX_EXT:
+        return
+    try:
+        source = Path(path).read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return
+    marked = python_marked_lines(source) if ext == ".py" else jsx_marked_lines(source)
+    lines = source.splitlines()
+    for line_no in sorted(marked & set(line_nos)):
+        text = lines[line_no - 1] if 1 <= line_no <= len(lines) else ""
+        add_hit(hits, seen, path, line_no, text)
+
+
+def python_marked_lines(source: str) -> set[int]:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return set()
+    marked: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Expr):
+            continue
+        value = getattr(node, "value", None)
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            end = getattr(node, "end_lineno", None) or node.lineno
+            marked.update(range(node.lineno, end + 1))
+    return marked
+
+
+def jsx_marked_lines(source: str) -> set[int]:
+    marked: set[int] = set()
+    in_block = False
+    for lineno, line in enumerate(source.splitlines(), 1):
+        if in_block:
+            marked.add(lineno)
+            if "*/}" in line or "*/" in line:
+                in_block = False
+            continue
+        start = line.find("{/*")
+        if start < 0:
+            continue
+        marked.add(lineno)
+        if "*/" not in line[start + 3 :]:
+            in_block = True
+    return marked
 
 
 def deletable(line: str, ext: str) -> bool:

@@ -117,15 +117,13 @@ RUST_FRAMEWORKS = {"actix-web": "Actix", "axum": "Axum", "rocket": "Rocket"}
 MAX_FILES = 8000
 MAX_DEPTH = 6
 UPSTREAM_NAMES = (
-    "grill-me",
     "grill-with-docs",
     "improve-codebase-architecture",
-    "gstack",
+    "guard",
 )
 PSTACK_SKILL_NAMES = (
     "pstack",
     "poteto-mode",
-    "setup-pstack",
     "architect",
     "interrogate",
     "create-verification-skill",
@@ -140,7 +138,6 @@ PSTACK_PRIMARY = (
     "architect",
     "poteto-mode",
     "pstack",
-    "setup-pstack",
 )
 
 
@@ -157,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def scan(root: Path) -> dict:
+def scan(root: Path, home: Path | None = None, env: dict | None = None) -> dict:
     state = {
         "old": False,
         "languages": set(),
@@ -165,12 +162,12 @@ def scan(root: Path) -> dict:
         "requirements": False,
         "architecture": False,
         "lint": False,
-        "security": False,
-        "testing": False,
+        "security_strong": False,
+        "security_weak": False,
+        "testing_strong": False,
+        "testing_weak": False,
         "deploy": False,
         "root_index": False,
-        "gitignore_env": False,
-        "env_example": False,
         "files": 0,
     }
     for dirpath, dirnames, filenames in os.walk(root):
@@ -199,12 +196,12 @@ def scan(root: Path) -> dict:
         "modules": {
             "需求文档": flag(state["requirements"]),
             "架构/Lint": flag(state["architecture"] or state["lint"]),
-            "安全配置": flag(state["security"] or (state["gitignore_env"] and state["env_example"])),
-            "测试/验证": flag(state["testing"]),
+            "安全配置": module_status(state["security_strong"], state["security_weak"]),
+            "测试/验证": module_status(state["testing_strong"], state["testing_weak"]),
             "部署运维": flag(state["deploy"]),
             "根索引文件": flag(state["root_index"]),
         },
-        "upstream": find_upstream(),
+        "upstream": find_upstream(home, env),
     }
 
 
@@ -212,7 +209,7 @@ def note_dir(state: dict, name: str) -> None:
     state["old"] = True
     lower = name.lower()
     if lower in {"test", "tests", "__tests__"}:
-        state["testing"] = True
+        state["testing_weak"] = True
     if lower in {"adr", "architecture"}:
         state["architecture"] = True
     if name.endswith((".xcodeproj", ".xcworkspace")):
@@ -221,6 +218,14 @@ def note_dir(state: dict, name: str) -> None:
 
 def flag(present: bool) -> str:
     return "已有" if present else "缺失"
+
+
+def module_status(strong: bool, weak: bool) -> str:
+    if strong:
+        return "已有"
+    if weak:
+        return "已有（待核对）"
+    return "缺失"
 
 
 def note_file(state: dict, path: Path, rel: str, name: str) -> None:
@@ -263,9 +268,7 @@ def note_file(state: dict, path: Path, rel: str, name: str) -> None:
     if lower.startswith("tailwind.config."):
         state["frameworks"].add("Tailwind")
     if lower == ".gitignore" and gitignore_ignores_env(read_head(path, 200_000)):
-        state["gitignore_env"] = True
-    if lower == ".env.example":
-        state["env_example"] = True
+        state["security_weak"] = True
     if is_requirements(path, rel):
         state["requirements"] = True
     if is_architecture(rel):
@@ -273,9 +276,9 @@ def note_file(state: dict, path: Path, rel: str, name: str) -> None:
     if is_lint(lower) or (lower == "pyproject.toml" and file_has_any(path, ("[tool.ruff]", "[tool.black]"))):
         state["lint"] = True
     if is_security(rel, lower):
-        state["security"] = True
+        state["security_strong"] = True
     if is_testing(rel, lower) or (lower == "pyproject.toml" and file_has(path, "[tool.pytest")):
-        state["testing"] = True
+        state["testing_strong"] = True
     if is_deploy(rel, lower):
         state["deploy"] = True
     if "/" not in rel and lower in {"agents.md", "claude.md"}:
@@ -303,7 +306,7 @@ def read_package_json(state: dict, path: Path) -> None:
     if isinstance(scripts, dict):
         test = scripts.get("test")
         if isinstance(test, str) and "no test specified" not in test:
-            state["testing"] = True
+            state["testing_strong"] = True
 
 
 def read_python_manifest(state: dict, path: Path) -> None:
@@ -417,9 +420,6 @@ def is_security(rel: str, name: str) -> bool:
 
 
 def is_testing(rel: str, name: str) -> bool:
-    parts = [part.lower() for part in rel.split("/")[:-1]]
-    if any(part in {"__tests__", "test", "tests"} for part in parts):
-        return True
     if name.startswith("test_") and name.endswith(".py"):
         return True
     if name.endswith(("_test.go", "_test.py", "_test.rs")) or ".test." in name or ".spec." in name:
@@ -446,31 +446,29 @@ def is_deploy(rel: str, _name: str) -> bool:
     return doc == "deployment-guide.md" or doc.startswith("deploy")
 
 
-def find_upstream() -> dict:
-    home = Path.home()
-    cursor_roots = [
-        home / ".cursor" / "skills",
-        home / ".agents" / "skills",
-        home / ".cursor" / "plugins" / "cache",
-        home / ".cursor" / "plugins" / "local",
-        home / ".cursor" / "plugins" / "marketplaces",
-    ]
-    claude_roots = [
-        home / ".claude" / "skills",
-        home / ".claude" / "plugins" / "cache",
-        home / ".claude" / "plugins" / "marketplaces",
-    ]
-    cursor_found, cursor_pstack = search_roots(cursor_roots)
-    claude_found, claude_pstack = search_roots(claude_roots)
-    shared_gstack = shared_gstack_path()
+def skill_roots(home: Path | None = None, env: dict | None = None) -> tuple[Path, Path, Path]:
+    base = Path(home) if home is not None else Path.home()
+    environment = env if env is not None else os.environ
+    raw = environment.get("CLAUDE_CONFIG_DIR", "")
+    claude_base = raw.strip() if isinstance(raw, str) else ""
+    claude = Path(claude_base) if claude_base else base / ".claude"
+    return (
+        base / ".cursor" / "skills",
+        claude / "skills",
+        base / ".agents" / "skills",
+    )
+
+
+def find_upstream(home: Path | None = None, env: dict | None = None) -> dict:
+    cursor_root, claude_root, agents_root = skill_roots(home, env)
+    cursor_found, cursor_pstack = search_roots([cursor_root, agents_root])
+    claude_found, claude_pstack = search_roots([claude_root])
     result = {}
     for name in UPSTREAM_NAMES:
-        cursor = cursor_found.get(name)
-        claude = claude_found.get(name)
-        if name == "gstack" and shared_gstack:
-            cursor = cursor or shared_gstack
-            claude = claude or shared_gstack
-        result[name] = {"cursor": cursor, "claude": claude}
+        result[name] = {
+            "cursor": cursor_found.get(name),
+            "claude": claude_found.get(name),
+        }
     result["pstack"] = {
         "cursor": primary_pstack(cursor_pstack),
         "claude": primary_pstack(claude_pstack),
@@ -545,8 +543,6 @@ def accept_pstack_dir(path: Path) -> bool:
 
 
 def accept_upstream(path: Path, name: str) -> bool:
-    if name == "gstack":
-        return _is_gstack(path)
     return path.name == name and (path / "SKILL.md").is_file()
 
 
@@ -569,12 +565,6 @@ def _is_pstack(path: Path) -> bool:
     return False
 
 
-def _is_gstack(path: Path) -> bool:
-    if path.name != "gstack" and path.parent.name != "gstack":
-        return False
-    return (path / "setup").is_file() or (path / "SKILL.md").is_file() or (path / "VERSION").is_file()
-
-
 def upstream_rank(path: Path) -> tuple:
     text = str(path).lower()
     prefer = 0 if f"{os.sep}.cursor{os.sep}skills{os.sep}" in text or f"{os.sep}.claude{os.sep}skills{os.sep}" in text else 1
@@ -583,13 +573,6 @@ def upstream_rank(path: Path) -> tuple:
     except OSError:
         mtime = 0
     return (prefer, len(path.parts), -mtime)
-
-
-def shared_gstack_path() -> str | None:
-    for candidate in (Path.home() / "gstack", Path.home() / ".gstack" / "repos" / "gstack"):
-        if (candidate / "setup").is_file():
-            return str(candidate)
-    return None
 
 
 def load_json(path: Path):

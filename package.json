@@ -1,7 +1,7 @@
 {
   "name": "kele-ai",
-  "version": "1.0.7",
-  "description": "一键安装 kele。/kele 只在输入时运行。新增功能先按 grill-me 追问，确认后再写代码。",
+  "version": "1.1.0",
+  "description": "一键安装 kele。/kele 只在输入时运行。微小改动直接改。Plan 模式只出改造计划。",
   "type": "module",
   "license": "MIT",
   "repository": "https://github.com/kuidream/kele-ai-skills",
@@ -10,11 +10,10 @@
   },
   "files": [
     "bin/",
-    "README.md",
-    "skills/grill-me/SKILL.md"
+    "README.md"
   ],
   "scripts": {
-    "test": "node --test test/installer.test.mjs && python3 test/sync_upstream_test.py"
+    "test": "node --test test/installer.test.mjs && (python3 -m unittest discover -s test -p *_test.py || python -m unittest discover -s test -p *_test.py)"
   },
   "engines": {
     "node": ">=18"

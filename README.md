@@ -2,9 +2,11 @@
 
 平时不用管。需要搭项目或补缺口时，在对话里输入 `/kele`。
 
-`/kele` 不会自己出现。`dune-init` 只在被点名时执行。不输入 `/kele`、只说新增功能，不会进入 grill-me。
+`/kele` 不会自己出现。`dune-init` 只在被点名时执行。不输入 `/kele` 不会开始这套流程。
 
-`/kele` 后面是新增尚未实现的功能或能力时，kele 会先按已经固化在技能里的 grill-me 正文追问，确认后再写代码。一句已有文案、修缺陷、重构、改名不会走这轮追问。
+`/kele` 后面是改文案、调样式、小修缺陷、改名：直接改，不出题，也不出步骤清单。
+
+在 Plan 模式里输入 `/kele <需求>`，只给出一份机械可执行的改造计划，获批前不改文件。功能开发或重构规划同样只走这份计划。
 
 ## 安装
 
@@ -14,17 +16,15 @@
 npx kele-ai
 ```
 
-会安装 `kele`、`dune-init`。安装时先从 GitHub 仓库 `kuidream/kele-ai-skills` 拉取最新 grill-me 正文，写进已安装的 kele。只有拉取失败才用安装包里的副本。其余技能仍要时才调用：`grill-with-docs`、`improve-codebase-architecture`、`poteto-mode`、`architect`、`interrogate`、`create-verification-skill`、`maintain-verification-skill`、`tdd`。
+默认会装 `kele`、`dune-init`，以及 `grill-with-docs`、`improve-codebase-architecture`、`poteto-mode`、`architect`、`interrogate`、`create-verification-skill`、`maintain-verification-skill`、`tdd`。
 
 不安装 gstack，也不安装会自行触发的 `grilling`。
 
-只装本仓库：
+只装本仓库的 `kele` 和 `dune-init`：
 
 ```bash
 npx kele-ai --minimal
 ```
-
-这条仍会把 grill-me 正文固化进 kele，不装上面的上游技能。
 
 需要 gstack 的 `guard` 时：
 
@@ -42,10 +42,14 @@ npx kele-ai --with-gstack
 npx kele-ai update
 ```
 
-会把本仓库和已经装过的上游技能同步到最新版，并再次从 GitHub 拉取 grill-me 正文，固化进已安装的 kele。拉取失败才用安装包里的副本。本机如果还留着一份会自行启动的 grill-me，更新时关掉自行启动。之后只有输入 `/kele`，并且后面是新增功能，才会按这份正文追问。
+会把本仓库和已经装过的上游技能同步到最新版。
 
 ## 使用
 
 在 Cursor 或 Claude Code 里输入 `/kele`。后面可以加一句人话，例如 `/kele 只补测试`，也可以不写。它先体检，给你一张短清单，你确认后才动手。
 
-`/kele` 后面是新增功能时，会先追问，确认后再写代码。只改一句已有文案、修缺陷、重构或改名时直接改。不输入 `/kele` 不会开始这套流程。
+Plan 模式下输入 `/kele <需求>`，得到覆盖受影响层级的改造蓝图。微小改动直接改。
+
+## 致谢
+
+回答驱动追问法蒸馏自 Matt Pocock 的 `grill-me`。

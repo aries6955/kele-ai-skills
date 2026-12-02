@@ -12,7 +12,7 @@
 - 验证命令所在的文件
 - `docs/deployment-guide.md`
 
-路径写到文件，不写到空目录，不写「尚未建立」。不复制 `skills/kele/references/` 的正文，也不复制 `skills/dune-init/SKILL.md`。
+路径写到文件，不写到空目录，不写「尚未建立」。不复制 `references/` 的正文，也不复制同级 `dune-init` 的技能正文。
 
 ## 老项目
 
