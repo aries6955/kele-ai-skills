@@ -91,7 +91,9 @@ test('入口只保留旁路和 plan，引用不超行数', () => {
   assert.doesNotMatch(testing, /curl -sf/);
   assert.match(testing, /201/);
   assert.match(testing, /退出码 0/);
-  assert.match(plan, /文档更新迭代与冲突解决/);
+  assert.match(plan, /## 文档更新迭代与冲突解决/);
+  assert.match(plan, /必须置于全计划最末尾/);
+  assert.match(plan, /经核对现有文档无冲突旧句/);
   assert.match(plan, /临时补丁/);
   assert.match(plan, /获批之前不改任何文件/);
   assert.doesNotMatch(discover, /grill-me/);
@@ -108,7 +110,7 @@ test('入口只保留旁路和 plan，引用不超行数', () => {
     assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', name)) <= 80, name);
   }
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(manifest.version, '1.1.0');
+  assert.equal(manifest.version, '1.1.1');
   assert.equal(manifest.files.includes('skills/grill-me/SKILL.md'), false);
   assert.match(manifest.scripts.test, /python3/);
   assert.match(manifest.scripts.test, /\|\| python /);
