@@ -36,6 +36,36 @@ npx kele-ai --with-gstack
 
 `--all` 与不带参数的默认安装相同。
 
+## Pi Agent 安装
+
+本仓库同时是一个 Pi package. 安装后 Pi 会直接加载 `kele` 和 `dune-init`, 并注册 `/kele`, `/dune-init`, `/kele-stop`.
+
+```bash
+pi install git:github.com/kuidream/kele-ai-skills@main
+```
+
+本地开发安装:
+
+```bash
+pi install /path/to/kele-ai-skills
+```
+
+Pi 下输入 `/kele` 或 `/skill:kele` 都可以. `/dune-init` 与 `/skill:dune-init` 同理. Pi extension 会注入 Pi 专属规则: 无 Plan 模式, 只使用 `AGENTS.md`, 不运行 Cursor/Claude guard hooks, 不使用其它 Agent 的结束钩子.
+
+更新 Pi package:
+
+```bash
+pi update --extensions
+```
+
+也可以和 Pi 一起更新:
+
+```bash
+pi update --all
+```
+
+Git 安装不要固定到 tag 或 commit, 否则不会跟随分支更新.
+
 ## 更新
 
 ```bash
