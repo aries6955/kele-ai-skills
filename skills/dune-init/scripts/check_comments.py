@@ -11,8 +11,10 @@ from __future__ import annotations
 import ast
 import json
 import os
+import select
 import subprocess
 import sys
+import threading
 from collections import Counter
 from pathlib import Path
 
@@ -51,8 +53,19 @@ def main() -> int:
         index = args.index("--hook")
         agent = args[index + 1] if index + 1 < len(args) else ""
         return hook_main(agent)
+    if "--pre-commit" in args:
+        return report_cli(staged_only=True)
+    payload = parse_hook_payload(read_available_stdin())
+    if payload is not None:
+        return hook_main_payload(detect_agent(payload), payload)
+    if legacy_hook_env():
+        return legacy_hook_main()
+    return report_cli(staged_only=False)
+
+
+def report_cli(staged_only: bool) -> int:
     try:
-        hits = collect_hits(staged_only="--pre-commit" in args)
+        hits = collect_hits(staged_only=staged_only)
     except OSError:
         return 0
     if not hits:
@@ -91,7 +104,7 @@ def collect_hits(staged_only: bool = False) -> list[tuple[str, int, str]]:
                 added.setdefault(path, set()).add(line_no)
     for path, line_nos in added.items():
         flag_semantic(hits, seen, path, line_nos)
-    return hits
+    return drop_ignored(hits)
 
 
 def format_hits(hits: list[tuple[str, int, str]]) -> str:
@@ -275,16 +288,149 @@ STOP_EVENTS = {"stop", "subagentstop", "afteragent", "agentstop"}
 HIT_LIMIT = 50
 
 
+LEGACY_HOOK_ID = "legacy-hook"
+
+
 def hook_main(agent: str) -> int:
     if agent not in HOOKS:
         return emit({})
-    payload = read_payload()
-    if payload is None:
+    return hook_main_payload(agent, read_payload())
+
+
+def hook_main_payload(agent: str, payload: dict | None) -> int:
+    if agent not in HOOKS or payload is None:
         return emit({})
     try:
         return dispatch_hook(agent, payload)
     except (OSError, json.JSONDecodeError, ValueError):
         return emit({})
+
+
+def legacy_hook_main() -> int:
+    payload = {"conversation_id": LEGACY_HOOK_ID, "status": "completed", "loop_count": 0}
+    try:
+        state = load_state()
+        if not same_conversation(state, payload):
+            snapshot(payload)
+            return 0
+        current = collect_hits()
+        fresh = newer(current, counter_from(state.get("hits")))
+        pending = newer(fresh, counter_from(state.get("reported")))
+        if not pending:
+            return 0
+        state["reported"] = list(state.get("reported") or []) + pairs(pending)
+        save_state(state)
+        sys.stdout.write(format_hits(pending[:HIT_LIMIT]) + extra_count(pending) + "\n")
+        return 1
+    except (OSError, json.JSONDecodeError, ValueError):
+        return 0
+
+
+def legacy_hook_env() -> bool:
+    if sys.stdin.isatty():
+        return False
+    return bool(os.environ.get("CURSOR_PROJECT_DIR") or os.environ.get("CLAUDE_PROJECT_DIR"))
+
+
+def detect_agent(payload: dict) -> str:
+    if payload.get("cursor_version") or payload.get("workspace_roots"):
+        return "cursor"
+    event = str(payload.get("hook_event_name") or payload.get("hookEventName") or "").lower()
+    if event == "afteragent":
+        return "gemini"
+    return "claude"
+
+
+def parse_hook_payload(raw: str) -> dict | None:
+    if not raw or not raw.lstrip().startswith("{"):
+        return None
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    markers = ("hook_event_name", "hookEventName", "loop_count", "stop_hook_active", "composer_mode", "cursor_version")
+    if not any(key in data for key in markers):
+        return None
+    return data
+
+
+def read_available_stdin() -> str:
+    if sys.stdin.isatty():
+        return ""
+    try:
+        fd = sys.stdin.fileno()
+    except (AttributeError, OSError, ValueError):
+        return ""
+    return read_fd(fd).decode("utf-8", "replace")
+
+
+def read_fd(fd: int) -> bytes:
+    try:
+        ready, _, _ = select.select([fd], [], [], 0.25)
+    except (ValueError, OSError):
+        return read_fd_thread(fd)
+    if not ready:
+        return b""
+    chunks: list[bytes] = []
+    try:
+        os.set_blocking(fd, False)
+    except (AttributeError, OSError):
+        return os.read(fd, 1024 * 1024)
+    while True:
+        try:
+            piece = os.read(fd, 65536)
+        except BlockingIOError:
+            break
+        if not piece:
+            break
+        chunks.append(piece)
+    return b"".join(chunks)
+
+
+def read_fd_thread(fd: int) -> bytes:
+    box: list[bytes] = []
+
+    def worker() -> None:
+        try:
+            box.append(os.read(fd, 1024 * 1024))
+        except OSError:
+            box.append(b"")
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    thread.join(0.25)
+    if not box:
+        return b""
+    return box[0]
+
+
+def drop_ignored(hits: list[tuple[str, int, str]]) -> list[tuple[str, int, str]]:
+    ignored = ignored_paths(sorted({path for path, _line_no, _line in hits}))
+    if not ignored:
+        return hits
+    return [hit for hit in hits if hit[0] not in ignored]
+
+
+def ignored_paths(paths: list[str]) -> set[str]:
+    if not paths:
+        return set()
+    try:
+        result = subprocess.run(
+            ["git", "check-ignore", "--no-index", "--stdin"],
+            input="\n".join(paths) + "\n",
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return set()
+    if result.returncode not in (0, 1):
+        return set()
+    return {line.strip() for line in result.stdout.splitlines() if line.strip()}
 
 
 def dispatch_hook(agent: str, payload: dict) -> int:
