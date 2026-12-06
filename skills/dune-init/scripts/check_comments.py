@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-"""检查 git diff 新增行和未跟踪源码里的可删注释、文档字符串和 JSX 注释。"""
+"""检查新增注释。
+
+不带参数时看 git diff 的新增行和未跟踪源文件。
+--pre-commit 只看暂存区。
+--hook 只追问本轮新出现的命中，同一条只发一次。
+"""
 
 from __future__ import annotations
 
 import ast
+import json
+import os
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 
@@ -38,52 +46,73 @@ SKIP_PARTS = {"node_modules", "__pycache__", "dist", "build", "vendor", ".git"}
 
 
 def main() -> int:
-    if git_ok("rev-parse", "--is-inside-work-tree") != "true":
+    args = sys.argv[1:]
+    if "--hook" in args:
+        index = args.index("--hook")
+        agent = args[index + 1] if index + 1 < len(args) else ""
+        return hook_main(agent)
+    try:
+        hits = collect_hits(staged_only="--pre-commit" in args)
+    except OSError:
         return 0
-    hits: list[str] = []
+    if not hits:
+        return 0
+    sys.stdout.write(format_hits(hits) + "\n")
+    return 1
+
+
+def collect_hits(staged_only: bool = False) -> list[tuple[str, int, str]]:
+    if not inside_repo():
+        return []
+    hits: list[tuple[str, int, str]] = []
     seen: set[tuple[str, int, str]] = set()
     added: dict[str, set[int]] = {}
-    for args in (("diff", "--unified=0", "--no-color"), ("diff", "--cached", "--unified=0", "--no-color")):
-        text = git_text(*args)
+    diffs = [("diff", "--cached", "--unified=0", "--no-color")]
+    if not staged_only:
+        diffs.insert(0, ("diff", "--unified=0", "--no-color"))
+    for diff_args in diffs:
+        text = git_text(*diff_args)
         if text is None:
             continue
         for path, line_no, line in parse_diff(text):
             record(hits, seen, path, line_no, line)
             added.setdefault(path, set()).add(line_no)
-    for path in untracked():
-        file_path = Path(path)
-        if file_path.suffix.lower() not in SOURCE_EXT or skipped(path):
-            continue
-        try:
-            lines = file_path.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
-            continue
-        for line_no, line in enumerate(lines, start=1):
-            record(hits, seen, path, line_no, line)
-            added.setdefault(path, set()).add(line_no)
+    if not staged_only:
+        for path in untracked():
+            file_path = Path(path)
+            if file_path.suffix.lower() not in SOURCE_EXT or skipped(path):
+                continue
+            try:
+                lines = file_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+            except OSError:
+                continue
+            for line_no, line in enumerate(lines, start=1):
+                record(hits, seen, path, line_no, line)
+                added.setdefault(path, set()).add(line_no)
     for path, line_nos in added.items():
         flag_semantic(hits, seen, path, line_nos)
-    if not hits:
-        return 0
-    sys.stdout.write("\n".join(hits) + "\n")
-    return 1
+    return hits
 
 
-def add_hit(hits: list[str], seen: set[tuple[str, int, str]], path: str, line_no: int, line: str) -> None:
+def format_hits(hits: list[tuple[str, int, str]]) -> str:
+    return "\n".join(f"{path}:{line_no}: {MESSAGE}" for path, line_no, _line in hits)
+
+
+def add_hit(hits: list[tuple[str, int, str]], seen: set[tuple[str, int, str]], path: str, line_no: int, line: str) -> None:
     key = (path, line_no, line)
     if key in seen:
         return
     seen.add(key)
-    hits.append(f"{path}:{line_no}: {MESSAGE}")
+    hits.append(key)
 
 
-def record(hits: list[str], seen: set[tuple[str, int, str]], path: str, line_no: int, line: str) -> None:
+def record(hits: list[tuple[str, int, str]], seen: set[tuple[str, int, str]], path: str, line_no: int, line: str) -> None:
     if skipped(path) or not deletable(line, Path(path).suffix.lower()):
         return
     add_hit(hits, seen, path, line_no, line)
 
 
-def flag_semantic(hits: list[str], seen: set[tuple[str, int, str]], path: str, line_nos: set[int]) -> None:
+def flag_semantic(hits: list[tuple[str, int, str]], seen: set[tuple[str, int, str]], path: str, line_nos: set[int]) -> None:
     if skipped(path) or not line_nos:
         return
     ext = Path(path).suffix.lower()
@@ -237,6 +266,217 @@ def untracked() -> list[str]:
 def skipped(path: str) -> bool:
     parts = path.replace("\\", "/").split("/")
     return any(part in SKIP_PARTS for part in parts)
+
+
+HOOKS = {"cursor", "claude", "codex", "copilot", "gemini"}
+START_EVENTS = {"sessionstart", "session_start"}
+PROMPT_EVENTS = {"beforesubmitprompt", "userpromptsubmit"}
+STOP_EVENTS = {"stop", "subagentstop", "afteragent", "agentstop"}
+HIT_LIMIT = 50
+
+
+def hook_main(agent: str) -> int:
+    if agent not in HOOKS:
+        return emit({})
+    payload = read_payload()
+    if payload is None:
+        return emit({})
+    try:
+        return dispatch_hook(agent, payload)
+    except (OSError, json.JSONDecodeError, ValueError):
+        return emit({})
+
+
+def dispatch_hook(agent: str, payload: dict) -> int:
+    name = str(payload.get("hook_event_name") or payload.get("hookEventName") or "").lower()
+    if name in START_EVENTS or (not name and "composer_mode" in payload and "status" not in payload):
+        snapshot(payload)
+        return emit({})
+    if name in PROMPT_EVENTS or (not name and "prompt" in payload and "status" not in payload and "loop_count" not in payload):
+        if not same_conversation(load_state(), payload):
+            snapshot(payload)
+        return emit({})
+    if name in STOP_EVENTS or "loop_count" in payload or "stop_hook_active" in payload or "status" in payload:
+        return on_stop(agent, payload)
+    return emit({})
+
+
+def on_stop(agent: str, payload: dict) -> int:
+    if payload.get("status") in {"aborted", "error"}:
+        return emit({})
+    state = load_state()
+    if not same_conversation(state, payload):
+        snapshot(payload)
+        return emit({})
+    if continuing(payload):
+        return emit({})
+    current = collect_hits()
+    fresh = newer(current, counter_from(state.get("hits")))
+    if "modified_files" in payload and isinstance(payload["modified_files"], list):
+        fresh = [item for item in fresh if covers(payload["modified_files"], item[0])]
+    pending = newer(fresh, counter_from(state.get("reported")))
+    if not pending:
+        return emit({})
+    reported = list(state.get("reported") or [])
+    reported.extend(pairs(pending))
+    state["reported"] = reported
+    save_state(state)
+    return emit(block_payload(agent, format_hits(pending[:HIT_LIMIT]) + extra_count(pending)))
+
+
+def continuing(payload: dict) -> bool:
+    if payload.get("stop_hook_active") is True or payload.get("stop_hook_active") == "true":
+        return True
+    count = payload.get("loop_count")
+    if isinstance(count, bool):
+        return False
+    if isinstance(count, (int, float)):
+        return count > 0
+    if isinstance(count, str) and count.isdigit():
+        return int(count) > 0
+    return False
+
+
+def snapshot(payload: dict) -> None:
+    save_state({
+        "conversation_id": conversation_key(payload),
+        "hits": pairs(collect_hits()),
+        "reported": [],
+    })
+
+
+def newer(hits: list[tuple[str, int, str]], seen: Counter) -> list[tuple[str, int, str]]:
+    found: Counter = Counter()
+    fresh: list[tuple[str, int, str]] = []
+    for path, line_no, line in hits:
+        key = (path, line)
+        found[key] += 1
+        if found[key] > seen[key]:
+            fresh.append((path, line_no, line))
+    return fresh
+
+
+def pairs(hits: list[tuple[str, int, str]]) -> list[list[str]]:
+    return [[path, line] for path, _line_no, line in hits]
+
+
+def counter_from(rows: object) -> Counter:
+    counts: Counter = Counter()
+    if not isinstance(rows, list):
+        return counts
+    for row in rows:
+        if isinstance(row, list) and len(row) == 2 and isinstance(row[0], str) and isinstance(row[1], str):
+            counts[(row[0], row[1])] += 1
+    return counts
+
+
+def extra_count(hits: list[tuple[str, int, str]]) -> str:
+    if len(hits) <= HIT_LIMIT:
+        return ""
+    return f"\n还有 {len(hits) - HIT_LIMIT} 处"
+
+
+def block_payload(agent: str, message: str) -> dict:
+    if agent == "cursor":
+        return {"followup_message": message}
+    if agent == "gemini":
+        return {"decision": "deny", "reason": message}
+    return {"decision": "block", "reason": message}
+
+
+def covers(modified: list[str], hit_path: str) -> bool:
+    hit = normalize(hit_path)
+    root = Path.cwd()
+    for raw in modified:
+        if not isinstance(raw, str):
+            continue
+        item = normalize(raw)
+        if item == hit or item.endswith("/" + hit):
+            return True
+        path = Path(raw)
+        if not path.is_absolute():
+            continue
+        try:
+            rel = path.resolve().relative_to(root.resolve())
+        except (OSError, ValueError):
+            continue
+        if normalize(rel.as_posix()) == hit:
+            return True
+    return False
+
+
+def normalize(path: str) -> str:
+    text = path.replace("\\", "/").strip()
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
+def same_conversation(state: dict | None, payload: dict) -> bool:
+    if not isinstance(state, dict):
+        return False
+    return str(state.get("conversation_id") or "") == conversation_key(payload)
+
+
+def conversation_key(payload: dict) -> str:
+    return str(payload.get("conversation_id") or payload.get("session_id") or "")
+
+
+def state_path() -> Path | None:
+    git_dir = git_ok("rev-parse", "--absolute-git-dir")
+    if not git_dir:
+        return None
+    return Path(git_dir) / "dune-comment-state.json"
+
+
+def load_state() -> dict | None:
+    path = state_path()
+    if path is None or not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data
+
+
+def save_state(data: dict) -> None:
+    path = state_path()
+    if path is None:
+        return
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def read_payload() -> dict | None:
+    if sys.stdin.isatty():
+        return {}
+    raw = sys.stdin.read()
+    if not raw.strip():
+        return {}
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data
+
+
+def emit(payload: dict) -> int:
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    return 0
+
+
+def inside_repo() -> bool:
+    if git_ok("rev-parse", "--is-inside-work-tree") != "true":
+        return False
+    top = git_ok("rev-parse", "--show-toplevel")
+    if not top:
+        return False
+    os.chdir(top)
+    return True
 
 
 def git_ok(*args: str) -> str:

@@ -1,6 +1,6 @@
 ---
 name: dune-init
-description: 用户点名 dune-init 时才执行。初始化时用官方语法器按区间删掉注释和单独成句的说明字符串，并留下写明改法的检查。同一检查只接到当前实际使用的 Agent 结束钩子上，再加 git pre-commit，不为没用到的 Agent 补钩子。空项目或新建后端接入 1 个官方 Lint；老项目默认只列出存量命中，用户要求清零时才按模块分批改。
+description: 用户点名 dune-init 时才执行。初始化时用官方语法器按区间删掉注释和单独成句的说明字符串，并留下写明改法的检查。同一检查只接到当前实际使用的 Agent 结束钩子上，再加 git pre-commit，不为没用到的 Agent 补钩子。结束钩子只追问本轮新出现的注释，同一条只一次，不用没被 gitignore 排除的存量文件反复追问。空项目或新建后端接入 1 个官方 Lint；老项目默认只列出存量命中，用户要求清零时才按模块分批改。
 disable-model-invocation: true
 ---
 
@@ -73,20 +73,27 @@ disable-model-invocation: true
 
 ## 写完必须检查
 
-编辑器红线不会替 Agent 跑这条注释检查。检查脚本是本技能目录下的 `scripts/check_comments.py`。在目标仓库根目录执行它：先 `python3`，退出码 127 再用 `python`。它只看 `git diff` 的新增行和未跟踪源文件。有命中就带上那句固定报错和位置，退出码非零，把这一轮拉回去改。不写 bash 脚本。已有配置只追加这条钩子，不覆盖别的键。检查还没在当前改动上跑通时，不要先装会拦住所有后续修改的钩子。
+编辑器红线不会替 Agent 跑这条注释检查。检查脚本是本技能目录下的 `scripts/check_comments.py`。在目标仓库根目录执行：先 `python3`，退出码 127 再用 `python`。不写 bash 脚本，也不要再包一层把输出改成追问。已有配置只追加，不覆盖别的键。检查还没在当前改动上跑通时，不要先装会拦住所有后续修改的钩子。
 
-结束钩子只挂当前这次实际在用的那一家，再挂 git pre-commit。Cursor、Claude Code、Codex、Copilot、Gemini、Windsurf 里没用到的不要写。下面按家列出的写法，只在该家真的用到时才套用。
+不带参数时，只看 `git diff` 的新增行和未跟踪源文件，给初始化当次确认用。有命中就带上那句固定报错和位置，退出码非零。
 
-各家结束时的返回不能混用，用错就等于放行：
+结束钩子不得因为「没被 gitignore 排除、但本来就有注释」反复追问。那些文件不是这一轮要改的。命令直接调用该脚本并加上 `--hook cursor|claude|codex|copilot|gemini`，由脚本读标准输入。
 
-- Cursor：`.cursor/hooks.json` 的 `stop` 和 `subagentStop`。退出码 0，标准输出 `{"followup_message":"..."}`。非零退出默认放行。自动追问默认最多 5 次。
-- Claude Code：`.claude/settings.json` 的 `Stop` 和 `SubagentStop`。退出码 0，标准输出 `{"decision":"block","reason":"..."}`。不要输出 `continue: false`，那会直接结束。连续拦下默认最多 8 次。
-- Codex：`.codex/hooks.json` 的 `Stop` 和 `SubagentStop`。退出码 0，标准输出同一句 `{"decision":"block","reason":"..."}`。不要输出 `continue: false`。项目钩子要等用户在 `/hooks` 里信任之后才会跑。
-- Copilot：`.github/hooks/dune-comments.json`，`version` 为 1，事件 `agentStop` 和 `subagentStop`。退出码 0，标准输出只放一个 `{"decision":"block","reason":"..."}`。这里的退出码 2 不会逼它继续。连续拦下默认最多 8 次。云端任务还要写 `bash` 字段，内容与 `command` 相同。
-- Gemini CLI：`.gemini/settings.json` 的 `hooks.AfterAgent`。退出码 0，标准输出只放 `{"decision":"deny","reason":"..."}`。不要输出 `continue: false`，那会停下且不重试。其它非零退出只当警告。
-- Windsurf：`.windsurf/hooks.json` 的 `pre_write_code`。后置事件拦不住已经写完的文件。新增内容里有注释时退出码 2，原因写到标准错误。退出码 0 放行，其它退出码也放行。
+- 会话一开始把当时的命中记进 `.git`。Cursor 再挂 `sessionStart` 和 `beforeSubmitPrompt`，Claude Code 再挂 `SessionStart` 和 `UserPromptSubmit`。这些事件只记录，输出 `{}`，退出码 0。
+- 结束时只追问这份记录之后新出现的命中，同一条只追问一次。Cursor 的 `loop_count` 大于 0，或 Claude Code、Codex 的 `stop_hook_active` 为真，输出 `{}`。子代理若带了 `modified_files`，只看这些路径。
+- 结束事件到达时还没有记录：只把当前命中记下来并放行，不用整棵工作区里的存量注释开追问。
+- 认不出的事件、被中止的回合、脚本异常：输出 `{}`，退出码 0。
 
-提交钩子给每一次 `git commit` 兜底，包括没有结束钩子的工具。已有钩子就追加，不要换掉原来的 hooks 路径。命中时用非零退出码拒绝提交，不跑完整构建。各家自动追问都有次数上限，所以这道钩子必须有。
+各家结束时的返回不能混用，用错就等于放行。下面按家列出的写法，只在该家真的用到时才套用。Cursor、Claude Code、Codex、Copilot、Gemini、Windsurf 里没用到的不要写。
+
+- Cursor：`.cursor/hooks.json` 的 `stop`、`subagentStop`，再加上面两个记录事件。追问时退出码 0，标准输出 `{"followup_message":"..."}`。非零退出默认放行。
+- Claude Code：`.claude/settings.json` 的 `Stop`、`SubagentStop`，再加两个记录事件。追问时退出码 0，标准输出 `{"decision":"block","reason":"..."}`。不要输出 `continue: false`，那会直接结束。
+- Codex：`.codex/hooks.json` 的 `Stop` 和 `SubagentStop`。输出与 Claude Code 相同。不要输出 `continue: false`。没有会话开始事件时，靠「第一次只记录」避免反复追问。项目钩子要等用户在 `/hooks` 里信任之后才会跑。
+- Copilot：`.github/hooks/dune-comments.json`，`version` 为 1，事件 `agentStop` 和 `subagentStop`。追问时退出码 0，标准输出只放一个 `{"decision":"block","reason":"..."}`。这里的退出码 2 不会逼它继续。云端任务还要写 `bash` 字段，内容与 `command` 相同。
+- Gemini CLI：`.gemini/settings.json` 的 `hooks.AfterAgent`。追问时退出码 0，标准输出只放 `{"decision":"deny","reason":"..."}`。不要输出 `continue: false`，那会停下且不重试。其它非零退出只当警告。
+- Windsurf：`.windsurf/hooks.json` 的 `pre_write_code`。只看即将写入的那份内容，不要扫仓库里其它没被 gitignore 排除的文件。新增内容里有注释时退出码 2，原因写到标准错误。退出码 0 放行，其它退出码也放行。
+
+提交钩子用同一脚本的 `--pre-commit`，只看 `git diff --cached` 的新增行。没进暂存区的未跟踪文件不算，一个没写进 gitignore 的草稿不能挡住所有提交。已有钩子就追加，不要换掉原来的 hooks 路径。命中时用非零退出码拒绝提交，不跑完整构建。结束钩子只追问一次，所以这道提交钩子必须有。
 
 ## 把一句话写进 Lint
 
