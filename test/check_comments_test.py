@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -21,15 +22,21 @@ def init_repo(repo):
     run_git(repo, "config", "user.name", "test")
 
 
-def run_script(repo, *args, payload=None):
+def run_script(repo, *args, payload=None, env=None):
+    child_env = os.environ.copy()
+    child_env.pop("CURSOR_PROJECT_DIR", None)
+    child_env.pop("CLAUDE_PROJECT_DIR", None)
+    if env:
+        child_env.update(env)
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         cwd=repo,
-        input=None if payload is None else json.dumps(payload),
+        input="" if payload is None else json.dumps(payload),
         capture_output=True,
         text=True,
         encoding="utf-8",
         check=False,
+        env=child_env,
     )
 
 
@@ -215,6 +222,57 @@ class CheckCommentsTest(unittest.TestCase):
             self.assertEqual(staged.returncode, 1, staged.stdout)
             self.assertIn("base.py:1:", staged.stdout)
             self.assertNotIn("scratch.py", staged.stdout)
+
+    def test_tracked_file_covered_by_gitignore_is_not_flagged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_repo(repo)
+            kept = repo / "kept.py"
+            kept.write_text("x = 1\n", encoding="utf-8")
+            run_git(repo, "add", "kept.py")
+            run_git(repo, "commit", "-m", "base")
+            (repo / ".gitignore").write_text("kept.py\n", encoding="utf-8")
+            kept.write_text("x = 1  # later\n", encoding="utf-8")
+            (repo / "note.log").write_text("# ignored\n", encoding="utf-8")
+            (repo / ".gitignore").write_text("kept.py\n*.log\n", encoding="utf-8")
+            result = run_script(repo)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("kept.py", result.stdout)
+            self.assertNotIn("note.log", result.stdout)
+
+    def test_existing_hook_command_stops_repeating_after_update(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_repo(repo)
+            (repo / "draft.py").write_text("# draft outside gitignore\n", encoding="utf-8")
+            env = {"CURSOR_PROJECT_DIR": str(repo)}
+            first = run_script(repo, env=env)
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            self.assertEqual(first.stdout, "")
+            second = run_script(repo, env=env)
+            self.assertEqual(second.returncode, 0, second.stdout)
+            (repo / "new.py").write_text("# new\n", encoding="utf-8")
+            third = run_script(repo, env=env)
+            self.assertEqual(third.returncode, 1, third.stdout)
+            self.assertIn("new.py:1:", third.stdout)
+            self.assertNotIn("draft.py", third.stdout)
+            fourth = run_script(repo, env=env)
+            self.assertEqual(fourth.returncode, 0, fourth.stdout)
+
+    def test_hook_json_without_flag_uses_cursor_followup_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_repo(repo)
+            (repo / "old.py").write_text("# old\n", encoding="utf-8")
+            started = run_script(repo, payload=hook_payload("sessionStart", cursor_version="1.0"))
+            self.assertEqual(json.loads(started.stdout), {})
+            (repo / "new.py").write_text("# new\n", encoding="utf-8")
+            stopped = run_script(repo, payload=hook_payload("stop", cursor_version="1.0"))
+            body = json.loads(stopped.stdout)
+            self.assertIn("new.py:1:", body["followup_message"])
+            self.assertNotIn("old.py", body["followup_message"])
+            again = run_script(repo, payload=hook_payload("stop", cursor_version="1.0"))
+            self.assertEqual(json.loads(again.stdout), {})
 
 
 if __name__ == "__main__":

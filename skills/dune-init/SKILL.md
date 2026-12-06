@@ -77,7 +77,9 @@ disable-model-invocation: true
 
 不带参数时，只看 `git diff` 的新增行和未跟踪源文件，给初始化当次确认用。有命中就带上那句固定报错和位置，退出码非零。
 
-结束钩子不得因为「没被 gitignore 排除、但本来就有注释」反复追问。那些文件不是这一轮要改的。命令直接调用该脚本并加上 `--hook cursor|claude|codex|copilot|gemini`，由脚本读标准输入。
+结束钩子不得因为「没被 gitignore 排除、但本来就有注释」反复追问。那些文件不是这一轮要改的。`.gitignore` 能匹配的文件不查，包括已经跟踪、后来才写进 gitignore 的文件。
+
+钩子命令直接调用该脚本。可以加上 `--hook cursor|claude|codex|copilot|gemini`。没加时，只要是钩子把它拉起来的（标准输入是钩子事件，或进程带有钩子环境），脚本也按同样的规则处理。因此技能更新之后，已经指向这份脚本的旧钩子会停掉反复提示，不必为这件事重跑 dune-init。只有钩子调用的是复制进项目里的旧脚本时，才需要再跑一次，把命令改回技能目录里的这份文件。
 
 - 会话一开始把当时的命中记进 `.git`。Cursor 再挂 `sessionStart` 和 `beforeSubmitPrompt`，Claude Code 再挂 `SessionStart` 和 `UserPromptSubmit`。这些事件只记录，输出 `{}`，退出码 0。
 - 结束时只追问这份记录之后新出现的命中，同一条只追问一次。Cursor 的 `loop_count` 大于 0，或 Claude Code、Codex 的 `stop_hook_active` 为真，输出 `{}`。子代理若带了 `modified_files`，只看这些路径。
