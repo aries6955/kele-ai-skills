@@ -144,23 +144,25 @@ test('代码改造或计划收尾要交 grokbot 沙盒提示词，不装钩子',
   assert.match(sandbox, /上一轮可以不是 `\/kele`/);
   assert.match(sandbox, /不编造，说明没有可写的任务/);
   assert.match(readme, /\/kele 帮我生成一下刚刚的任务给 grokbot 测试的提示词/);
+  assert.match(sandbox, /本机开一个新的独立沙盒目录/);
   assert.match(sandbox, /全新隔离的纯沙盒环境/);
   assert.match(sandbox, /全程模拟真人/);
-  assert.match(sandbox, /严禁读源码排错、严禁改代码、严禁用 curl\/查库\/写脚本绕过真实操作/);
-  assert.match(sandbox, /先向用户索取，禁止编造/);
+  assert.match(sandbox, /黑盒验收/);
+  assert.match(sandbox, /结论来自你看到的现象/);
+  assert.match(sandbox, /不要自己编一个/);
   assert.match(sandbox, /按计划实施后再测/);
-  assert.match(sandbox, /做：<操作> → 必须看到：/);
-  assert.match(sandbox, /立刻停在当前步骤，不要重试绕过，不要自行修复/);
-  assert.match(sandbox, /结论：通过 \/ 失败（卡在第 X 步）/);
-  assert.match(sandbox, /汇报格式里的尖括号是给 grokbot 的，原样保留/);
+  assert.match(sandbox, /少用「必须」「禁止」「严格」/);
+  assert.match(sandbox, /真实的验收测试报告/);
   assert.doesNotMatch(sandbox, /不要打开仓库/);
+  assert.doesNotMatch(sandbox, /不符即停/);
+  assert.doesNotMatch(sandbox, /严禁/);
   const promptHeadings = [...sandbox.matchAll(/^## .+$/gm)].map((match) => match[0]);
   assert.deepEqual(promptHeadings, [
     '## 角色与红线',
     '## 入口与前置',
-    '## 执行清单（逐步核对，不符即停）',
-    '## 失败规则',
-    '## 汇报格式（只输出以下 3 行）',
+    '## 怎么验收',
+    '## 收尾',
+    '## 验收报告',
   ]);
   assert.match(readme, /可复制给 grokbot/);
   const headings = [...plan.matchAll(/^## .+$/gm)].map((match) => match[0]);
