@@ -130,11 +130,20 @@ test('代码改造或计划收尾要交 grokbot 沙盒提示词，不装钩子',
   assert.match(kele, /这不是第 7 步/);
   assert.match(kele, /不装钩子/);
   assert.match(kele, /改动已全部撤回/);
+  assert.match(kele, /\/kele 帮我生成一下刚刚的任务给 grokbot 测试的提示词/);
+  assert.match(kele, /上一轮不必是 `\/kele` 做的/);
+  assert.match(kele, /一旦命中，只读 `references\/sandbox-prompt\.md` 并按它输出。不体检，不改文件，不出步骤清单/);
+  const standaloneAt = kele.indexOf('帮我生成一下刚刚的任务给 grokbot 测试的提示词');
+  const probeAt = kele.indexOf('## 先探测');
+  assert.ok(standaloneAt !== -1 && probeAt !== -1 && standaloneAt < probeAt);
   assert.match(plan, /references\/sandbox-prompt\.md/);
   assert.match(plan, /不属于计划正文/);
   assert.match(audit, /references\/sandbox-prompt\.md/);
   assert.match(audit, /只改了文档、没有计划，不输出/);
   assert.match(sandbox, /不要安装钩子/);
+  assert.match(sandbox, /上一轮可以不是 `\/kele`/);
+  assert.match(sandbox, /不编造，说明没有可写的任务/);
+  assert.match(readme, /\/kele 帮我生成一下刚刚的任务给 grokbot 测试的提示词/);
   assert.match(sandbox, /全新隔离的纯沙盒环境/);
   assert.match(sandbox, /全程模拟真人/);
   assert.match(sandbox, /严禁读源码排错、严禁改代码、严禁用 curl\/查库\/写脚本绕过真实操作/);
@@ -172,7 +181,7 @@ test('老项目需求核对只加载 spec-audit，不拉起全量初始化', () 
   assert.match(kele, /与上面的 `references\/plan\.md` 同一优先级/);
   assert.match(kele, /一旦命中，只独立执行 `references\/spec-audit\.md`/);
   assert.match(kele, /严禁拉起需求、架构、安全、测试、运维、索引这 6 步全流程/);
-  assert.match(kele, /命中 `references\/plan\.md` 或 `references\/spec-audit\.md` 时，这 6 步不启动/);
+  assert.match(kele, /命中 `references\/plan\.md`、`references\/spec-audit\.md`，或本轮只生成沙盒提示词时，这 6 步不启动/);
   assert.match(kele, /这句话若是梳理老项目需求、核对需求与代码冲突或清理旧需求文档，走下一条/);
   assert.match(kele, /已进入需求核对的，不再出这张清单/);
   assert.match(
