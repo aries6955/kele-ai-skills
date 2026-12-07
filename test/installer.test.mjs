@@ -47,6 +47,7 @@ test('帮助文本和安装清单一致', () => {
   assert.match(readme, /--minimal/);
   assert.match(readme, /Plan 模式/);
   assert.match(readme, /回答驱动追问法蒸馏自 Matt Pocock 的 `grill-me`/);
+  assert.match(readme, /https:\/\/www\.youtube\.com\/@%E5%8F%AF%E4%B9%90AI/);
   assert.doesNotMatch(help, /会自动进入/);
   assert.doesNotMatch(help, /不用输入/);
   assert.doesNotMatch(help, /setup-pstack/);
