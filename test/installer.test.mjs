@@ -145,7 +145,9 @@ test('代码改造或计划收尾要交 grokbot 沙盒提示词，不装钩子',
   assert.match(sandbox, /上一轮可以不是 `\/kele`/);
   assert.match(sandbox, /不编造，说明没有可写的任务/);
   assert.match(readme, /\/kele 帮我生成一下刚刚的任务给 grokbot 测试的提示词/);
-  assert.match(sandbox, /本机开一个新的独立沙盒目录/);
+  assert.match(sandbox, /你自己的云端电脑上开一个新的独立沙盒目录/);
+  assert.match(sandbox, /这是 grokbot 的云端电脑，不是提出任务的用户的电脑/);
+  assert.doesNotMatch(sandbox, /请在本机开一个新的独立沙盒目录/);
   assert.match(sandbox, /全新隔离的纯沙盒环境/);
   assert.match(sandbox, /全程模拟真人/);
   assert.match(sandbox, /黑盒验收/);
