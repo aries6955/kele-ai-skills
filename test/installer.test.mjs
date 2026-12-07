@@ -110,7 +110,7 @@ test('入口只保留旁路和 plan，引用不超行数', () => {
     assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', name)) <= 80, name);
   }
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(manifest.version, '1.3.0');
+  assert.equal(manifest.version, '1.3.1');
   assert.equal(manifest.files.includes('skills/grill-me/SKILL.md'), false);
   assert.match(manifest.scripts.test, /python3/);
   assert.match(manifest.scripts.test, /\|\| python /);
@@ -152,7 +152,12 @@ test('代码改造或计划收尾要交 grokbot 沙盒提示词，不装钩子',
   assert.match(sandbox, /不要自己编一个/);
   assert.match(sandbox, /按计划实施后再测/);
   assert.match(sandbox, /少用「必须」「禁止」「严格」/);
-  assert.match(sandbox, /真实的验收测试报告/);
+  assert.match(sandbox, /入口由你判断/);
+  assert.match(sandbox, /不要预设成某一种固定入口，也不要为某类发布方式单开写法/);
+  assert.doesNotMatch(sandbox, /不要默认克隆 GitHub/);
+  assert.doesNotMatch(sandbox, /包在 npm 上/);
+  assert.match(sandbox, /真人实操体检报告/);
+  assert.match(sandbox, /有没有啰嗦、误触发、卡死、覆盖老代码或漏掉环节/);
   assert.doesNotMatch(sandbox, /不要打开仓库/);
   assert.doesNotMatch(sandbox, /不符即停/);
   assert.doesNotMatch(sandbox, /严禁/);
@@ -162,7 +167,7 @@ test('代码改造或计划收尾要交 grokbot 沙盒提示词，不装钩子',
     '## 入口与前置',
     '## 怎么验收',
     '## 收尾',
-    '## 验收报告',
+    '## 真人实操体检报告',
   ]);
   assert.match(readme, /可复制给 grokbot/);
   const headings = [...plan.matchAll(/^## .+$/gm)].map((match) => match[0]);
