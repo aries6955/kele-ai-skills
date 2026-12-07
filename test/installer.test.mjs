@@ -110,11 +110,52 @@ test('入口只保留旁路和 plan，引用不超行数', () => {
     assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', name)) <= 80, name);
   }
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(manifest.version, '1.2.2');
+  assert.equal(manifest.version, '1.3.0');
   assert.equal(manifest.files.includes('skills/grill-me/SKILL.md'), false);
   assert.match(manifest.scripts.test, /python3/);
   assert.match(manifest.scripts.test, /\|\| python /);
   assert.doesNotMatch(manifest.description, /会自动进入/);
+});
+
+test('代码改造或计划收尾要交 grokbot 沙盒提示词，不装钩子', () => {
+  const kele = readFileSync(join(root, 'skills', 'kele', 'SKILL.md'), 'utf8');
+  const plan = readFileSync(join(root, 'skills', 'kele', 'references', 'plan.md'), 'utf8');
+  const audit = readFileSync(join(root, 'skills', 'kele', 'references', 'spec-audit.md'), 'utf8');
+  const readme = readFileSync(join(root, 'README.md'), 'utf8');
+  const sandboxPath = join(root, 'skills', 'kele', 'references', 'sandbox-prompt.md');
+  assert.equal(existsSync(sandboxPath), true);
+  assert.ok(physicalLines(sandboxPath) <= 80);
+  const sandbox = readFileSync(sandboxPath, 'utf8');
+  assert.match(kele, /references\/sandbox-prompt\.md/);
+  assert.match(kele, /这不是第 7 步/);
+  assert.match(kele, /不装钩子/);
+  assert.match(kele, /改动已全部撤回/);
+  assert.match(plan, /references\/sandbox-prompt\.md/);
+  assert.match(plan, /不属于计划正文/);
+  assert.match(audit, /references\/sandbox-prompt\.md/);
+  assert.match(audit, /只改了文档、没有计划，不输出/);
+  assert.match(sandbox, /不要安装钩子/);
+  assert.match(sandbox, /全新隔离的纯沙盒环境/);
+  assert.match(sandbox, /全程模拟真人/);
+  assert.match(sandbox, /严禁读源码排错、严禁改代码、严禁用 curl\/查库\/写脚本绕过真实操作/);
+  assert.match(sandbox, /先向用户索取，禁止编造/);
+  assert.match(sandbox, /按计划实施后再测/);
+  assert.match(sandbox, /做：<操作> → 必须看到：/);
+  assert.match(sandbox, /立刻停在当前步骤，不要重试绕过，不要自行修复/);
+  assert.match(sandbox, /结论：通过 \/ 失败（卡在第 X 步）/);
+  assert.match(sandbox, /汇报格式里的尖括号是给 grokbot 的，原样保留/);
+  assert.doesNotMatch(sandbox, /不要打开仓库/);
+  const promptHeadings = [...sandbox.matchAll(/^## .+$/gm)].map((match) => match[0]);
+  assert.deepEqual(promptHeadings, [
+    '## 角色与红线',
+    '## 入口与前置',
+    '## 执行清单（逐步核对，不符即停）',
+    '## 失败规则',
+    '## 汇报格式（只输出以下 3 行）',
+  ]);
+  assert.match(readme, /可复制给 grokbot/);
+  const headings = [...plan.matchAll(/^## .+$/gm)].map((match) => match[0]);
+  assert.equal(headings[headings.length - 1], '## 文档更新迭代与冲突解决');
 });
 
 test('老项目需求核对只加载 spec-audit，不拉起全量初始化', () => {
