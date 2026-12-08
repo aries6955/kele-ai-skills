@@ -111,7 +111,7 @@ test('入口只保留旁路和 plan，引用不超行数', () => {
     assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', name)) <= 80, name);
   }
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(manifest.version, '1.3.1');
+  assert.equal(manifest.version, '1.3.2');
   assert.equal(manifest.files.includes('skills/grill-me/SKILL.md'), false);
   assert.match(manifest.scripts.test, /python3/);
   assert.match(manifest.scripts.test, /\|\| python /);
@@ -296,15 +296,26 @@ test('Hooks 护栏初始化按 3 档触发且符合宿主协议与行数约束',
   assert.match(hooks, /严禁强依赖 `jq`/);
   assert.match(hooks, /不强依赖 `chmod \+x`/);
   assert.match(hooks, /严禁覆盖或删除既有条目/);
-  assert.match(hooks, /"failClosed": true/);
+  assert.match(hooks, /两层最小脚本/);
   assert.match(hooks, /loop_count > 0/);
   assert.match(hooks, /stop_hook_active/);
   assert.match(hooks, /git pre-commit/);
   assert.match(hooks, /\{"followup_message":"\.\.\."\}/);
   assert.match(hooks, /\{"decision":"block","reason":"\.\.\."\}/);
   assert.match(hooks, /禁止输出 `continue: false`/);
+  assert.match(hooks, /Hooks 不做事前高危命令拦截（交给宿主原生审批），也不做任何密钥、私钥、凭据或 `\.env` 检查/);
+  assert.match(hooks, /必须排除钩子脚本自身目录/);
+  assert.match(hooks, /生成的钩子脚本本身不写注释/);
+  assert.match(hooks, /干净基线实测/);
   assert.match(hooks, /强制红蓝演练/);
   assert.match(hooks, /撤回本次新增的钩子配置与脚本/);
+  assert.doesNotMatch(hooks, /事前命令锁/);
+  assert.doesNotMatch(hooks, /事前安全锁/);
+  assert.doesNotMatch(hooks, /failClosed/);
+  assert.doesNotMatch(hooks, /拦截读写 `\.env`/);
+  assert.doesNotMatch(hooks, /SSH\/云凭据/);
+  assert.doesNotMatch(hooks, /疑似硬编码密钥/);
+  assert.doesNotMatch(hooks, /疑似密钥/);
   assert.match(
     hooks,
     /必须优先调用当前宿主的交互式提问工具：Cursor 的 `AskQuestion`、Claude Code 的 `AskUserQuestion`、Gemini CLI 的 `ask_user`、Antigravity 的交互提问面板/,

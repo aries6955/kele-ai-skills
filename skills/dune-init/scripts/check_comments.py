@@ -201,9 +201,34 @@ def deletable(line: str, ext: str) -> bool:
     return trailing_comment(line, ext)
 
 
+REGEX_PREV_CHARS = set("([{,;:!=?&|^~+-*%<>")
+REGEX_PREV_KEYWORDS = {
+    "return",
+    "case",
+    "throw",
+    "in",
+    "of",
+    "typeof",
+    "void",
+    "delete",
+    "new",
+    "yield",
+    "await",
+    "else",
+    "do",
+}
+
+
 def trailing_comment(line: str, ext: str) -> bool:
     if ext in SLASH_EXT:
-        index = outside_quotes(line, "//")
+        is_js = ext in JSX_EXT
+        index = outside_quotes(
+            line,
+            "//",
+            allow_backtick=is_js or ext == ".go",
+            backtick_escapes=is_js,
+            allow_regex=is_js,
+        )
         if index > 0 and "://" not in line[max(0, index - 8) : index + 3]:
             return bool(line[index + 2 :].strip())
     if ext in HASH_EXT:
@@ -213,7 +238,56 @@ def trailing_comment(line: str, ext: str) -> bool:
     return False
 
 
-def outside_quotes(line: str, token: str) -> int:
+def can_start_regex(line: str, index: int) -> bool:
+    # 依据前一个非空字符或关键字区分 JS/TS 正则字面量与除法运算符
+    pos = index - 1
+    while pos >= 0 and line[pos].isspace():
+        pos -= 1
+    if pos < 0:
+        return True
+    ch = line[pos]
+    if ch in REGEX_PREV_CHARS:
+        return True
+    if ch.isalnum() or ch in {"_", "$"}:
+        end = pos + 1
+        while pos >= 0 and (line[pos].isalnum() or line[pos] in {"_", "$"}):
+            pos -= 1
+        return line[pos + 1 : end] in REGEX_PREV_KEYWORDS
+    return False
+
+
+def consume_regex(line: str, start: int) -> int:
+    # 扫描正则字面量 /.../，跳过转义序列与字符类 [...] 内的 /，避免 \/ 与闭合 / 拼出 // 被误判
+    index = start + 1
+    in_class = False
+    while index < len(line):
+        char = line[index]
+        if char == "\\":
+            index += 2
+            continue
+        if char == "[" and not in_class:
+            in_class = True
+            index += 1
+            continue
+        if char == "]" and in_class:
+            in_class = False
+            index += 1
+            continue
+        if char == "/" and not in_class:
+            return index + 1
+        index += 1
+    return len(line)
+
+
+def outside_quotes(
+    line: str,
+    token: str,
+    *,
+    allow_backtick: bool = False,
+    backtick_escapes: bool = False,
+    allow_regex: bool = False,
+) -> int:
+    quotes = {"'", '"', "`"} if allow_backtick else {"'", '"'}
     quote = ""
     escaped = False
     index = 0
@@ -222,18 +296,27 @@ def outside_quotes(line: str, token: str) -> int:
         if quote:
             if escaped:
                 escaped = False
-            elif char == "\\":
+            elif char == "\\" and (quote != "`" or backtick_escapes):
                 escaped = True
             elif char == quote:
                 quote = ""
             index += 1
             continue
-        if char in {"'", '"'}:
+        if char in quotes:
             quote = char
             index += 1
             continue
         if line.startswith(token, index):
             return index
+        if (
+            allow_regex
+            and char == "/"
+            and index + 1 < len(line)
+            and line[index + 1] not in {"/", "*"}
+            and can_start_regex(line, index)
+        ):
+            index = consume_regex(line, index)
+            continue
         index += 1
     return -1
 
@@ -416,13 +499,11 @@ def drop_ignored(hits: list[tuple[str, int, str]]) -> list[tuple[str, int, str]]
 def ignored_paths(paths: list[str]) -> set[str]:
     if not paths:
         return set()
+    # 使用 -z 与字节流交互，避免 Windows 下 text 模式写入 \r\n 导致 git check-ignore 失配，同时兼容特殊字符路径
     try:
         result = subprocess.run(
-            ["git", "check-ignore", "--no-index", "--stdin"],
-            input="\n".join(paths) + "\n",
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            ["git", "check-ignore", "--no-index", "-z", "--stdin"],
+            input=("\0".join(paths) + "\0").encode("utf-8"),
             capture_output=True,
             check=False,
         )
@@ -430,7 +511,8 @@ def ignored_paths(paths: list[str]) -> set[str]:
         return set()
     if result.returncode not in (0, 1):
         return set()
-    return {line.strip() for line in result.stdout.splitlines() if line.strip()}
+    decoded = result.stdout.decode("utf-8", errors="replace")
+    return {item for item in decoded.split("\0") if item}
 
 
 def dispatch_hook(agent: str, payload: dict) -> int:

@@ -274,6 +274,39 @@ class CheckCommentsTest(unittest.TestCase):
             again = run_script(repo, payload=hook_payload("stop", cursor_version="1.0"))
             self.assertEqual(json.loads(again.stdout), {})
 
+    def test_ignores_js_regex_and_template_slashes_but_flags_real_comments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_repo(repo)
+            (repo / "hooks.js").write_text(
+                "const isHook = /\\.cursor\\/hooks\\//i;\n"
+                "const apiRe = /https?:\\/\\/[a-z/]+\\/api\\//g;\n"
+                "function check(p) {\n"
+                "  return /\\.claude\\/hooks\\//.test(p);\n"
+                "}\n"
+                "const tpl = `prefix//suffix`;\n",
+                encoding="utf-8",
+            )
+            (repo / "raw.go").write_text(
+                "package main\n"
+                "var pattern = `a//b`\n",
+                encoding="utf-8",
+            )
+            (repo / "real_comments.js").write_text(
+                "const ratio = a / b; // real trailing comment\n"
+                "const re = /\\.cursor\\/hooks\\//i; // after regex\n"
+                "const msg = `a//b`; // after template\n",
+                encoding="utf-8",
+            )
+            result = run_script(repo)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            output = result.stdout
+            self.assertNotIn("hooks.js", output)
+            self.assertNotIn("raw.go", output)
+            self.assertIn("real_comments.js:1:", output)
+            self.assertIn("real_comments.js:2:", output)
+            self.assertIn("real_comments.js:3:", output)
+
 
 if __name__ == "__main__":
     unittest.main()
