@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { coreSkills, helpText, mattpocockSkills, pstackSkills, skillRoots } from '../bin/cli.mjs';
+import { coreSkills, helpText, mattpocockSkills, packageVersion, pstackSkills, skillRoots } from '../bin/cli.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -111,7 +112,7 @@ test('入口只保留旁路和 plan，引用不超行数', () => {
     assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', name)) <= 80, name);
   }
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(manifest.version, '1.3.2');
+  assert.equal(manifest.version, '1.3.3');
   assert.equal(manifest.files.includes('skills/grill-me/SKILL.md'), false);
   assert.match(manifest.scripts.test, /python3/);
   assert.match(manifest.scripts.test, /\|\| python /);
@@ -286,10 +287,11 @@ test('Hooks 护栏初始化按 3 档触发且符合宿主协议与行数约束',
   assert.match(kele, /命中 `references\/hooks-init\.md` 独立旁路时，同样不启动这 6 步/);
   assert.match(kele, /`hooks`/);
   assert.match(kele, /空项目在定型与 dune-init 后自动衔接 `references\/hooks-init\.md`/);
-  assert.match(kele, /老项目缺少 Hooks 护栏时先弹窗询问，确认后再读/);
-  assert.match(architecture, /空项目初始化：自动读 `references\/hooks-init\.md`/);
-  assert.match(architecture, /若探测结果 `hooks` 为空，用交互选项卡片询问用户是否一并补配 Hooks 护栏/);
-  assert.match(architecture, /未确认不向老项目写入钩子脚本/);
+  assert.match(kele, /老项目架构或梳理时不自动跑 `dune-init` 也不自行 `git init`/);
+  assert.match(architecture, /\*\*空项目初始化\*\*：先按本技能同级的 `\.\.\/dune-init\/SKILL\.md`/);
+  assert.match(architecture, /完成后自动读 `references\/hooks-init\.md`/);
+  assert.match(architecture, /严禁在询问用户前自动调用 `dune-init`、执行 `git init` 或写入任何钩子文件/);
+  assert.match(architecture, /用户选跳过或不补配则立刻结束，项目目录内不得新增任何钩子配置或脚本/);
   assert.match(readme, /\/kele 配置 hooks/);
   assert.match(hooks, /画皮目录/);
   assert.match(hooks, /骨架目录/);
@@ -299,7 +301,7 @@ test('Hooks 护栏初始化按 3 档触发且符合宿主协议与行数约束',
   assert.match(hooks, /两层最小脚本/);
   assert.match(hooks, /loop_count > 0/);
   assert.match(hooks, /stop_hook_active/);
-  assert.match(hooks, /git pre-commit/);
+  assert.match(hooks, /不配置或修改 `git pre-commit`，不修改 `core\.hooksPath`，不执行 `git init`，严禁触碰当前项目目录以外的任何父仓库 `\.git`/);
   assert.match(hooks, /\{"followup_message":"\.\.\."\}/);
   assert.match(hooks, /\{"decision":"block","reason":"\.\.\."\}/);
   assert.match(hooks, /禁止输出 `continue: false`/);
@@ -309,6 +311,8 @@ test('Hooks 护栏初始化按 3 档触发且符合宿主协议与行数约束',
   assert.match(hooks, /干净基线实测/);
   assert.match(hooks, /强制红蓝演练/);
   assert.match(hooks, /撤回本次新增的钩子配置与脚本/);
+  assert.doesNotMatch(hooks, /提交兜底/);
+  assert.doesNotMatch(hooks, /pre-commit 硬兜底/);
   assert.doesNotMatch(hooks, /事前命令锁/);
   assert.doesNotMatch(hooks, /事前安全锁/);
   assert.doesNotMatch(hooks, /failClosed/);
@@ -326,4 +330,14 @@ test('Hooks 护栏初始化按 3 档触发且符合宿主协议与行数约束',
   assert.doesNotMatch(hooks, /按默认值/);
   assert.doesNotMatch(hooks, /回复确认即可/);
   assert.doesNotMatch(hooks, /用户可以按推荐确认/);
+});
+
+test('CLI 支持 --version 和 -v 直接打印版本号而不触发安装', () => {
+  const cliPath = join(root, 'bin', 'cli.mjs');
+  const expected = packageVersion();
+  const longOut = execFileSync(process.execPath, [cliPath, '--version'], { encoding: 'utf8' }).trim();
+  const shortOut = execFileSync(process.execPath, [cliPath, '-v'], { encoding: 'utf8' }).trim();
+  assert.equal(longOut, expected);
+  assert.equal(shortOut, expected);
+  assert.match(helpText(), /--version/);
 });

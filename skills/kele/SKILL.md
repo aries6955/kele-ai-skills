@@ -66,7 +66,7 @@ python3 skills/kele/scripts/discover.py || python skills/kele/scripts/discover.p
 一次只打开当前这一份。禁止把 `references/` 全部读进上下文。Web 前端且这一步会改页面时，再打开 `references/ui-ux.md`。原生端和 CLI 不打开它。
 
 1. 需求：读 `references/specs.md`。追问规则只在那一份。
-2. 架构：读 `references/architecture.md`。若仓库已有各 AI 工具规则 md 文件，按其中原则立刻删掉看代码就能懂的技术栈介绍、目录结构说明和情绪化警告，只留代码看不出来的隐性信息。交给 dune-init 时，读本技能同级的 `../dune-init/SKILL.md`。空项目在定型与 dune-init 后自动衔接 `references/hooks-init.md`；老项目缺少 Hooks 护栏时先弹窗询问，确认后再读。没有正文就停在这一步并说明。
+2. 架构：读 `references/architecture.md`。若仓库已有各 AI 工具规则 md 文件，按其中原则立刻删掉看代码就能懂的技术栈介绍、目录结构说明和情绪化警告，只留代码看不出来的隐性信息。交给 dune-init 时，读本技能同级的 `../dune-init/SKILL.md`。空项目在定型与 dune-init 后自动衔接 `references/hooks-init.md`；老项目架构或梳理时不自动跑 `dune-init` 也不自行 `git init`，缺少 Hooks 护栏时先弹窗询问，未确认不写任何钩子文件，确认后再读。没有正文就停在这一步并说明。
 3. 安全：`upstream.guard` 有路径就跑 `/guard`，没有就读 `references/security.md`。
 4. 测试：读 `references/testing.md`。默认不跑 `interrogate`，也不并行拉起多个模型。只有用户这次明确要求审查时，才做一次单模型或轻量审查。超时、配额或任何失败立刻停止审查，用已经拿到的证据收尾。禁止挂起。
 5. 运维：读 `references/ops.md`。

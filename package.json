@@ -1,6 +1,6 @@
 {
   "name": "kele-ai",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "description": "一键安装 kele。/kele 只在输入时运行。微小改动直接改。Plan 模式只出改造计划。",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
 const help = args.includes('--help') || args.includes('-h');
+const showVersion = args.includes('--version') || args.includes('-v');
 const minimal = args.includes('--minimal');
 const withGstack = args.includes('--with-gstack');
 const command = args.find((arg) => !arg.startsWith('-')) ?? 'install';
@@ -85,6 +86,11 @@ async function installUpstream(includeGstack) {
   }
 }
 
+export function packageVersion() {
+  const pkgPath = new URL('../package.json', import.meta.url);
+  return JSON.parse(readFileSync(pkgPath, 'utf8')).version;
+}
+
 export function helpText() {
   const upstream = [...mattpocockSkills, ...pstackSkills].join('、');
   return `用法：
@@ -93,6 +99,7 @@ export function helpText() {
   npx kele-ai --with-gstack   在默认安装之外再装 gstack 的 guard
   npx kele-ai --all           与默认安装相同
   npx kele-ai update          更新已安装的技能
+  npx kele-ai --version       查看当前版本号
 
 默认会装：
   kele、dune-init
@@ -119,6 +126,10 @@ function done(kind) {
 async function main() {
   if (help) {
     printHelp();
+    return;
+  }
+  if (showVersion) {
+    console.log(packageVersion());
     return;
   }
   if (command === 'update') {
