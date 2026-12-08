@@ -116,6 +116,36 @@ RUST_FRAMEWORKS = {"actix-web": "Actix", "axum": "Axum", "rocket": "Rocket"}
 
 MAX_FILES = 8000
 MAX_DEPTH = 6
+AI_RULE_FILES = {
+    "agents.md",
+    "claude.md",
+    "gemini.md",
+    ".cursorrules",
+    ".windsurfrules",
+    ".clinerules",
+}
+AI_RULE_MD_DIRS = (
+    ".claude/rules/",
+    ".github/instructions/",
+    ".windsurf/rules/",
+    ".clinerules/",
+    ".gemini/",
+    ".agent/rules/",
+    ".agents/rules/",
+    ".trae/rules/",
+    ".roo/rules/",
+    ".kiro/steering/",
+)
+HOOK_CONFIG_FILES = {
+    ".cursor/hooks.json",
+    ".codex/hooks.json",
+    ".windsurf/hooks.json",
+}
+HOOK_SETTINGS_FILES = {
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".gemini/settings.json",
+}
 UPSTREAM_NAMES = (
     "grill-with-docs",
     "improve-codebase-architecture",
@@ -168,6 +198,8 @@ def scan(root: Path, home: Path | None = None, env: dict | None = None) -> dict:
         "testing_weak": False,
         "deploy": False,
         "root_index": False,
+        "ai_rules": set(),
+        "hooks": set(),
         "files": 0,
     }
     for dirpath, dirnames, filenames in os.walk(root):
@@ -201,6 +233,8 @@ def scan(root: Path, home: Path | None = None, env: dict | None = None) -> dict:
             "部署运维": flag(state["deploy"]),
             "根索引文件": flag(state["root_index"]),
         },
+        "ai_rules": sorted(state["ai_rules"]),
+        "hooks": sorted(state["hooks"]),
         "upstream": find_upstream(home, env),
     }
 
@@ -283,6 +317,10 @@ def note_file(state: dict, path: Path, rel: str, name: str) -> None:
         state["deploy"] = True
     if "/" not in rel and lower in {"agents.md", "claude.md"}:
         state["root_index"] = True
+    if is_ai_rule(rel, lower):
+        state["ai_rules"].add(rel)
+    if is_hook_config(path, rel, lower):
+        state["hooks"].add(rel)
 
 
 def read_package_json(state: dict, path: Path) -> None:
@@ -444,6 +482,31 @@ def is_deploy(rel: str, _name: str) -> bool:
     if not doc.endswith(".md"):
         return False
     return doc == "deployment-guide.md" or doc.startswith("deploy")
+
+
+def is_ai_rule(rel: str, name: str) -> bool:
+    # 识别主流 AI 工具的项目级规则文件，避免把 README、业务文档或 PR 模板纳入清理范围
+    if name in AI_RULE_FILES:
+        return True
+    rel_lower = rel.lower()
+    if rel_lower == ".github/copilot-instructions.md":
+        return True
+    if rel_lower.startswith(".cursor/rules/") and name.endswith((".md", ".mdc")):
+        return True
+    return rel_lower.startswith(AI_RULE_MD_DIRS) and name.endswith(".md")
+
+
+def is_hook_config(path: Path, rel: str, name: str) -> bool:
+    # 识别主流宿主钩子配置；settings.json 类文件仅在实际包含非空 hooks 字段时计入
+    rel_lower = rel.lower()
+    if rel_lower in HOOK_CONFIG_FILES:
+        return True
+    if rel_lower.startswith(".github/hooks/") and name.endswith(".json"):
+        return True
+    if rel_lower in HOOK_SETTINGS_FILES:
+        data = load_json(path)
+        return isinstance(data, dict) and bool(data.get("hooks"))
+    return False
 
 
 def skill_roots(home: Path | None = None, env: dict | None = None) -> tuple[Path, Path, Path]:

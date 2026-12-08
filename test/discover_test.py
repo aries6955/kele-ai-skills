@@ -83,6 +83,71 @@ class DiscoverTest(unittest.TestCase):
             self.assertEqual(payload["project"], "空项目")
             self.assertIn("guard", payload["upstream"])
             self.assertNotIn("grill-me", payload["upstream"])
+            self.assertEqual(payload["ai_rules"], [])
+            self.assertEqual(payload["hooks"], [])
+
+    def test_detects_ai_rule_files_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "proj"
+            expected = [
+                ".agent/rules/core.md",
+                ".claude/rules/api.md",
+                ".clinerules/base.md",
+                ".cursor/rules/arch.mdc",
+                ".cursor/rules/notes.md",
+                ".cursorrules",
+                ".github/copilot-instructions.md",
+                ".github/instructions/backend.md",
+                ".windsurf/rules/style.md",
+                ".windsurfrules",
+                "AGENTS.md",
+                "CLAUDE.md",
+                "GEMINI.md",
+                "packages/api/CLAUDE.md",
+            ]
+            ignored = [
+                "README.md",
+                "SECURITY.md",
+                "docs/specs/app.md",
+                "docs/adr/001.md",
+                ".github/PULL_REQUEST_TEMPLATE.md",
+                ".cursor/hooks.json",
+            ]
+            for rel in expected + ignored:
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("content\n", encoding="utf-8")
+            payload = discover.scan(root, Path(tmp) / "home", {})
+            self.assertEqual(payload["ai_rules"], sorted(expected))
+
+    def test_detects_hook_configs_with_real_hooks_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "proj"
+            files = {
+                ".cursor/hooks.json": '{"version": 1, "hooks": {}}\n',
+                ".codex/hooks.json": '{"hooks": {}}\n',
+                ".windsurf/hooks.json": '{"hooks": {}}\n',
+                ".github/hooks/guard.json": '{"version": 1, "hooks": {}}\n',
+                ".claude/settings.json": '{"hooks": {"Stop": [{"command": "node check.mjs"}]}}\n',
+                ".claude/settings.local.json": '{"permissions": {"allow": []}}\n',
+                ".gemini/settings.json": '{"hooks": {}}\n',
+                ".github/workflows/ci.yml": "name: ci\n",
+            }
+            for rel, content in files.items():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            payload = discover.scan(root, Path(tmp) / "home", {})
+            self.assertEqual(
+                payload["hooks"],
+                [
+                    ".claude/settings.json",
+                    ".codex/hooks.json",
+                    ".cursor/hooks.json",
+                    ".github/hooks/guard.json",
+                    ".windsurf/hooks.json",
+                ],
+            )
 
 
 if __name__ == "__main__":

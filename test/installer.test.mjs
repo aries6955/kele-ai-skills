@@ -232,3 +232,87 @@ test('老项目需求核对只加载 spec-audit，不拉起全量初始化', () 
     assert.doesNotMatch(text, /用户可以按推荐确认/);
   }
 });
+
+test('架构和梳理项目时必须瘦身各 AI 工具规则 md 文件', () => {
+  const kele = readFileSync(join(root, 'skills', 'kele', 'SKILL.md'), 'utf8');
+  const architecture = readFileSync(join(root, 'skills', 'kele', 'references', 'architecture.md'), 'utf8');
+  const progressive = readFileSync(join(root, 'skills', 'kele', 'references', 'progressive.md'), 'utf8');
+  const plan = readFileSync(join(root, 'skills', 'kele', 'references', 'plan.md'), 'utf8');
+  const readme = readFileSync(join(root, 'README.md'), 'utf8');
+  assert.ok(physicalLines(join(root, 'skills', 'kele', 'SKILL.md')) <= 150);
+  assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', 'architecture.md')) <= 80);
+  assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', 'progressive.md')) <= 80);
+  assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', 'plan.md')) <= 80);
+  assert.match(kele, /`ai_rules`/);
+  assert.match(kele, /各 AI 工具规则 md 文件/);
+  assert.match(kele, /技术栈介绍、目录结构说明和情绪化警告/);
+  assert.match(kele, /代码看不出来的隐性信息/);
+  assert.match(architecture, /## 清理 AI 规则文件/);
+  assert.match(architecture, /立刻删掉/);
+  assert.match(architecture, /技术栈介绍、目录结构说明/);
+  assert.match(architecture, /情绪化的「求你别乱改」类警告/);
+  assert.match(architecture, /必须留下/);
+  assert.match(architecture, /遗留外部接口/);
+  assert.match(architecture, /外部 API \/ SDK 说明/);
+  assert.match(architecture, /不动 `README\.md` 和业务文档/);
+  assert.match(progressive, /立刻删掉/);
+  assert.match(progressive, /必须留下/);
+  assert.match(progressive, /技术栈介绍、目录结构说明/);
+  assert.match(progressive, /情绪化的「求你别乱改」类警告/);
+  assert.match(progressive, /遗留外部接口/);
+  assert.match(progressive, /外部 API \/ SDK 说明/);
+  assert.doesNotMatch(progressive, /不删已有段落/);
+  assert.match(plan, /需瘦身的已有 AI 工具规则文件/);
+  assert.match(plan, /代码看不出来的隐性信息/);
+  assert.match(readme, /各 AI 工具规则 md 文件/);
+  assert.match(readme, /遗留外部接口/);
+});
+
+test('Hooks 护栏初始化按 3 档触发且符合宿主协议与行数约束', () => {
+  const kele = readFileSync(join(root, 'skills', 'kele', 'SKILL.md'), 'utf8');
+  const architecture = readFileSync(join(root, 'skills', 'kele', 'references', 'architecture.md'), 'utf8');
+  const readme = readFileSync(join(root, 'README.md'), 'utf8');
+  const hooksPath = join(root, 'skills', 'kele', 'references', 'hooks-init.md');
+  assert.equal(existsSync(hooksPath), true);
+  assert.ok(physicalLines(hooksPath) <= 80);
+  assert.ok(physicalLines(join(root, 'skills', 'kele', 'SKILL.md')) <= 150);
+  assert.ok(physicalLines(join(root, 'skills', 'kele', 'references', 'architecture.md')) <= 80);
+  const hooks = readFileSync(hooksPath, 'utf8');
+  const probeAt = kele.indexOf('## 先探测');
+  const hooksBypassAt = kele.indexOf('references/hooks-init.md');
+  assert.ok(hooksBypassAt !== -1 && probeAt !== -1 && hooksBypassAt < probeAt);
+  assert.match(kele, /\/kele 配置 hooks/);
+  assert.match(kele, /只独立执行 `references\/hooks-init\.md`/);
+  assert.match(kele, /命中 `references\/hooks-init\.md` 独立旁路时，同样不启动这 6 步/);
+  assert.match(kele, /`hooks`/);
+  assert.match(kele, /空项目在定型与 dune-init 后自动衔接 `references\/hooks-init\.md`/);
+  assert.match(kele, /老项目缺少 Hooks 护栏时先弹窗询问，确认后再读/);
+  assert.match(architecture, /空项目初始化：自动读 `references\/hooks-init\.md`/);
+  assert.match(architecture, /若探测结果 `hooks` 为空，用交互选项卡片询问用户是否一并补配 Hooks 护栏/);
+  assert.match(architecture, /未确认不向老项目写入钩子脚本/);
+  assert.match(readme, /\/kele 配置 hooks/);
+  assert.match(hooks, /画皮目录/);
+  assert.match(hooks, /骨架目录/);
+  assert.match(hooks, /严禁强依赖 `jq`/);
+  assert.match(hooks, /不强依赖 `chmod \+x`/);
+  assert.match(hooks, /严禁覆盖或删除既有条目/);
+  assert.match(hooks, /"failClosed": true/);
+  assert.match(hooks, /loop_count > 0/);
+  assert.match(hooks, /stop_hook_active/);
+  assert.match(hooks, /git pre-commit/);
+  assert.match(hooks, /\{"followup_message":"\.\.\."\}/);
+  assert.match(hooks, /\{"decision":"block","reason":"\.\.\."\}/);
+  assert.match(hooks, /禁止输出 `continue: false`/);
+  assert.match(hooks, /强制红蓝演练/);
+  assert.match(hooks, /撤回本次新增的钩子配置与脚本/);
+  assert.match(
+    hooks,
+    /必须优先调用当前宿主的交互式提问工具：Cursor 的 `AskQuestion`、Claude Code 的 `AskUserQuestion`、Gemini CLI 的 `ask_user`、Antigravity 的交互提问面板/,
+  );
+  assert.match(hooks, /弹出可点选的选项卡片，第一项标注推荐默认/);
+  assert.match(hooks, /严禁只输出大段纯文本让用户打字回复/);
+  assert.match(hooks, /仅在无这些工具的纯命令行或无界面环境，才降级为纯文本提问/);
+  assert.doesNotMatch(hooks, /按默认值/);
+  assert.doesNotMatch(hooks, /回复确认即可/);
+  assert.doesNotMatch(hooks, /用户可以按推荐确认/);
+});
