@@ -1,7 +1,7 @@
 {
   "name": "kele-ai",
   "version": "1.3.4",
-  "description": "一键安装 kele。/kele 只在输入时运行。微小改动直接改。Plan 模式只出改造计划。",
+  "description": "一键安装 kele. 支持 Cursor, Claude Code 和 Pi Agent. /kele 只在输入时运行. 微小改动直接改. 要求先出方案时只出改造计划.",
   "type": "module",
   "license": "MIT",
   "repository": "https://github.com/kuidream/kele-ai-skills",
@@ -10,12 +10,27 @@
   },
   "files": [
     "bin/",
-    "README.md"
+    "README.md",
+    "skills/",
+    "pi/",
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node --test test/installer.test.mjs && (python3 -m unittest discover -s test -p *_test.py || python -m unittest discover -s test -p *_test.py)"
+    "test": "node --test test/installer.test.mjs test/pi-package.test.mjs && (python3 -m unittest discover -s test -p *_test.py || python -m unittest discover -s test -p *_test.py)"
   },
   "engines": {
     "node": ">=18"
+  },
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "extensions": [
+      "./pi/index.mjs"
+    ],
+    "skills": [
+      "./skills/kele",
+      "./skills/dune-init"
+    ]
   }
 }
