@@ -304,6 +304,15 @@ test('Hooks 护栏初始化按 3 档触发且符合宿主协议与行数约束',
   assert.match(hooks, /不配置或修改 `git pre-commit`，不修改 `core\.hooksPath`，不执行 `git init`，严禁触碰当前项目目录以外的任何父仓库 `\.git`/);
   assert.match(hooks, /\{"followup_message":"\.\.\."\}/);
   assert.match(hooks, /\{"decision":"block","reason":"\.\.\."\}/);
+  assert.match(hooks, /\.agents\/hooks\.json/);
+  assert.match(hooks, /write_file\|edit_file/);
+  assert.match(hooks, /\{"decision":"continue","reason":"\.\.\."\}/);
+  assert.match(hooks, /continuationActive/);
+  const dune = readFileSync(join(root, 'skills', 'dune-init', 'SKILL.md'), 'utf8');
+  assert.match(dune, /--hook cursor\|claude\|codex\|copilot\|gemini\|antigravity/);
+  assert.match(dune, /\.agents\/hooks\.json/);
+  assert.match(dune, /\{"decision":"continue","reason":"\.\.\."\}/);
+  assert.match(dune, /Antigravity 不是 Gemini CLI/);
   assert.match(hooks, /禁止输出 `continue: false`/);
   assert.match(hooks, /Hooks 不做事前高危命令拦截（交给宿主原生审批），也不做任何密钥、私钥、凭据或 `\.env` 检查/);
   assert.match(hooks, /必须排除钩子脚本自身目录/);

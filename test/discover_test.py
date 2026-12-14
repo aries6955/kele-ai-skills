@@ -124,6 +124,7 @@ class DiscoverTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "proj"
             files = {
+                ".agents/hooks.json": '{"dune-comments": {"Stop": [{"command": "python check_comments.py"}]}}\n',
                 ".cursor/hooks.json": '{"version": 1, "hooks": {}}\n',
                 ".codex/hooks.json": '{"hooks": {}}\n',
                 ".windsurf/hooks.json": '{"hooks": {}}\n',
@@ -141,6 +142,7 @@ class DiscoverTest(unittest.TestCase):
             self.assertEqual(
                 payload["hooks"],
                 [
+                    ".agents/hooks.json",
                     ".claude/settings.json",
                     ".codex/hooks.json",
                     ".cursor/hooks.json",

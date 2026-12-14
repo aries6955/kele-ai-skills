@@ -137,6 +137,7 @@ AI_RULE_MD_DIRS = (
     ".kiro/steering/",
 )
 HOOK_CONFIG_FILES = {
+    ".agents/hooks.json",
     ".cursor/hooks.json",
     ".codex/hooks.json",
     ".windsurf/hooks.json",

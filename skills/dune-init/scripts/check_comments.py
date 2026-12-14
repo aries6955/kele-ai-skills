@@ -364,9 +364,9 @@ def skipped(path: str) -> bool:
     return any(part in SKIP_PARTS for part in parts)
 
 
-HOOKS = {"cursor", "claude", "codex", "copilot", "gemini"}
+HOOKS = {"cursor", "claude", "codex", "copilot", "gemini", "antigravity"}
 START_EVENTS = {"sessionstart", "session_start"}
-PROMPT_EVENTS = {"beforesubmitprompt", "userpromptsubmit"}
+PROMPT_EVENTS = {"beforesubmitprompt", "userpromptsubmit", "preinvocation"}
 STOP_EVENTS = {"stop", "subagentstop", "afteragent", "agentstop"}
 HIT_LIMIT = 50
 
@@ -418,10 +418,19 @@ def legacy_hook_env() -> bool:
 def detect_agent(payload: dict) -> str:
     if payload.get("cursor_version") or payload.get("workspace_roots"):
         return "cursor"
+    if is_antigravity(payload):
+        return "antigravity"
     event = str(payload.get("hook_event_name") or payload.get("hookEventName") or "").lower()
     if event == "afteragent":
         return "gemini"
     return "claude"
+
+
+def is_antigravity(payload: dict) -> bool:
+    if any(key in payload for key in ("continuationActive", "executionNum", "fullyIdle")):
+        return True
+    blob = " ".join(str(payload.get(key) or "") for key in ("transcriptPath", "artifactDirectoryPath")).lower()
+    return "antigravity" in blob
 
 
 def parse_hook_payload(raw: str) -> dict | None:
@@ -433,7 +442,17 @@ def parse_hook_payload(raw: str) -> dict | None:
         return None
     if not isinstance(data, dict):
         return None
-    markers = ("hook_event_name", "hookEventName", "loop_count", "stop_hook_active", "composer_mode", "cursor_version")
+    markers = (
+        "hook_event_name",
+        "hookEventName",
+        "loop_count",
+        "stop_hook_active",
+        "composer_mode",
+        "cursor_version",
+        "continuationActive",
+        "executionNum",
+        "fullyIdle",
+    )
     if not any(key in data for key in markers):
         return None
     return data
@@ -530,7 +549,7 @@ def dispatch_hook(agent: str, payload: dict) -> int:
 
 
 def on_stop(agent: str, payload: dict) -> int:
-    if payload.get("status") in {"aborted", "error"}:
+    if allow_stop(payload):
         return emit({})
     state = load_state()
     if not same_conversation(state, payload):
@@ -552,10 +571,25 @@ def on_stop(agent: str, payload: dict) -> int:
     return emit(block_payload(agent, format_hits(pending[:HIT_LIMIT]) + extra_count(pending)))
 
 
+def allow_stop(payload: dict) -> bool:
+    if payload.get("status") in {"aborted", "error"}:
+        return True
+    if payload.get("terminationReason") in {"USER_CANCELED", "ERROR"}:
+        return True
+    return payload.get("fullyIdle") is False
+
+
 def continuing(payload: dict) -> bool:
     if payload.get("stop_hook_active") is True or payload.get("stop_hook_active") == "true":
         return True
-    count = payload.get("loop_count")
+    if payload.get("continuationActive") is True or payload.get("continuationActive") == "true":
+        return True
+    if positive_count(payload.get("loop_count")) or positive_count(payload.get("executionNum")):
+        return True
+    return False
+
+
+def positive_count(count: object) -> bool:
     if isinstance(count, bool):
         return False
     if isinstance(count, (int, float)):
@@ -607,6 +641,8 @@ def extra_count(hits: list[tuple[str, int, str]]) -> str:
 def block_payload(agent: str, message: str) -> dict:
     if agent == "cursor":
         return {"followup_message": message}
+    if agent == "antigravity":
+        return {"decision": "continue", "reason": message}
     if agent == "gemini":
         return {"decision": "deny", "reason": message}
     return {"decision": "block", "reason": message}
@@ -647,7 +683,13 @@ def same_conversation(state: dict | None, payload: dict) -> bool:
 
 
 def conversation_key(payload: dict) -> str:
-    return str(payload.get("conversation_id") or payload.get("session_id") or "")
+    return str(
+        payload.get("rootConversationId")
+        or payload.get("conversation_id")
+        or payload.get("conversationId")
+        or payload.get("session_id")
+        or ""
+    )
 
 
 def state_path() -> Path | None:

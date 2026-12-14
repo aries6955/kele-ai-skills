@@ -79,20 +79,21 @@ disable-model-invocation: true
 
 结束钩子不得因为「没被 gitignore 排除、但本来就有注释」反复追问。那些文件不是这一轮要改的。`.gitignore` 能匹配的文件不查，包括已经跟踪、后来才写进 gitignore 的文件。
 
-钩子命令直接调用该脚本。可以加上 `--hook cursor|claude|codex|copilot|gemini`。没加时，只要是钩子把它拉起来的（标准输入是钩子事件，或进程带有钩子环境），脚本也按同样的规则处理。因此技能更新之后，已经指向这份脚本的旧钩子会停掉反复提示，不必为这件事重跑 dune-init。只有钩子调用的是复制进项目里的旧脚本时，才需要再跑一次，把命令改回技能目录里的这份文件。
+钩子命令直接调用该脚本。可以加上 `--hook cursor|claude|codex|copilot|gemini|antigravity`。没加时，只要是钩子把它拉起来的（标准输入是钩子事件，或进程带有钩子环境），脚本也按同样的规则处理。因此技能更新之后，已经指向这份脚本的旧钩子会停掉反复提示，不必为这件事重跑 dune-init。只有钩子调用的是复制进项目里的旧脚本时，才需要再跑一次，把命令改回技能目录里的这份文件。
 
-- 会话一开始把当时的命中记进 `.git`。Cursor 再挂 `sessionStart` 和 `beforeSubmitPrompt`，Claude Code 再挂 `SessionStart` 和 `UserPromptSubmit`。这些事件只记录，输出 `{}`，退出码 0。
-- 结束时只追问这份记录之后新出现的命中，同一条只追问一次。Cursor 的 `loop_count` 大于 0，或 Claude Code、Codex 的 `stop_hook_active` 为真，输出 `{}`。子代理若带了 `modified_files`，只看这些路径。
+- 会话一开始把当时的命中记进 `.git`。Cursor 再挂 `sessionStart` 和 `beforeSubmitPrompt`，Claude Code 再挂 `SessionStart` 和 `UserPromptSubmit`，Antigravity 再挂 `SessionStart` 和 `PreInvocation`。这些事件只记录，输出 `{}`，退出码 0。
+- 结束时只追问这份记录之后新出现的命中，同一条只追问一次。Cursor 的 `loop_count` 大于 0，Claude Code、Codex 的 `stop_hook_active` 为真，或 Antigravity 的 `continuationActive` 为真、`executionNum` 大于 0，输出 `{}`。子代理若带了 `modified_files`，只看这些路径。Antigravity 用 `rootConversationId` 把子代理和主会话算成同一次。
 - 结束事件到达时还没有记录：只把当前命中记下来并放行，不用整棵工作区里的存量注释开追问。
 - 认不出的事件、被中止的回合、脚本异常：输出 `{}`，退出码 0。
 
-各家结束时的返回不能混用，用错就等于放行。下面按家列出的写法，只在该家真的用到时才套用。Cursor、Claude Code、Codex、Copilot、Gemini、Windsurf 里没用到的不要写。
+各家结束时的返回不能混用，用错就等于放行。下面按家列出的写法，只在该家真的用到时才套用。Cursor、Claude Code、Codex、Copilot、Gemini、Antigravity、Windsurf 里没用到的不要写。Antigravity 不是 Gemini CLI，不要套 `.gemini/settings.json` 或 `decision: deny`。
 
 - Cursor：`.cursor/hooks.json` 的 `stop`、`subagentStop`，再加上面两个记录事件。追问时退出码 0，标准输出 `{"followup_message":"..."}`。非零退出默认放行。
 - Claude Code：`.claude/settings.json` 的 `Stop`、`SubagentStop`，再加两个记录事件。追问时退出码 0，标准输出 `{"decision":"block","reason":"..."}`。不要输出 `continue: false`，那会直接结束。
 - Codex：`.codex/hooks.json` 的 `Stop` 和 `SubagentStop`。输出与 Claude Code 相同。不要输出 `continue: false`。没有会话开始事件时，靠「第一次只记录」避免反复追问。项目钩子要等用户在 `/hooks` 里信任之后才会跑。
 - Copilot：`.github/hooks/dune-comments.json`，`version` 为 1，事件 `agentStop` 和 `subagentStop`。追问时退出码 0，标准输出只放一个 `{"decision":"block","reason":"..."}`。这里的退出码 2 不会逼它继续。云端任务还要写 `bash` 字段，内容与 `command` 相同。
 - Gemini CLI：`.gemini/settings.json` 的 `hooks.AfterAgent`。追问时退出码 0，标准输出只放 `{"decision":"deny","reason":"..."}`。不要输出 `continue: false`，那会停下且不重试。其它非零退出只当警告。
+- Antigravity：`.agents/hooks.json`（App、CLI、IDE 同一份工作区文件，不写 `~/.gemini/config/hooks.json`）。`SessionStart` 和 `PreInvocation` 只记录。`Stop` 追问时退出码 0，标准输出只放 `{"decision":"continue","reason":"..."}`。这三项的命令直接写在事件数组里，不要再套一层 `hooks`。`continuationActive` 为真或 `executionNum` 大于 0 时输出 `{}`。`terminationReason` 为 `USER_CANCELED` 或 `ERROR`，或 `fullyIdle` 为 false，输出 `{}`。不要输出 `followup_message`，也不要 `decision` 为 `deny` 或 `block`，那些值会直接停掉。非零退出同样直接停掉。
 - Windsurf：`.windsurf/hooks.json` 的 `pre_write_code`。只看即将写入的那份内容，不要扫仓库里其它没被 gitignore 排除的文件。新增内容里有注释时退出码 2，原因写到标准错误。退出码 0 放行，其它退出码也放行。
 
 提交钩子用同一脚本的 `--pre-commit`，只看 `git diff --cached` 的新增行。没进暂存区的未跟踪文件不算，一个没写进 gitignore 的草稿不能挡住所有提交。已有钩子就追加，不要换掉原来的 hooks 路径。命中时用非零退出码拒绝提交，不跑完整构建。结束钩子只追问一次，所以这道提交钩子必须有。

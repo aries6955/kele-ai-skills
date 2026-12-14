@@ -52,6 +52,21 @@ def hook_payload(event, **extra):
     return payload
 
 
+def ag_payload(event, **extra):
+    payload = {
+        "hookEventName": event,
+        "conversationId": "conv-ag",
+        "rootConversationId": "conv-ag",
+        "transcriptPath": "~/.gemini/antigravity-ide/brain/conv-ag/transcript.jsonl",
+        "fullyIdle": True,
+        "continuationActive": False,
+        "executionNum": 0,
+        "terminationReason": "NO_TOOL_CALL",
+    }
+    payload.update(extra)
+    return payload
+
+
 class CheckCommentsTest(unittest.TestCase):
     def test_flags_docstrings_isolated_strings_and_jsx(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -258,6 +273,59 @@ class CheckCommentsTest(unittest.TestCase):
             self.assertNotIn("draft.py", third.stdout)
             fourth = run_script(repo, env=env)
             self.assertEqual(fourth.returncode, 0, fourth.stdout)
+
+    def test_antigravity_stop_continues_once_and_ignores_subagent_repeat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_repo(repo)
+            (repo / "old.py").write_text("# old\n", encoding="utf-8")
+            prompted = run_script(repo, payload=ag_payload("PreInvocation"))
+            self.assertEqual(json.loads(prompted.stdout), {})
+            (repo / "new.py").write_text("# new\n", encoding="utf-8")
+            busy = run_script(repo, payload=ag_payload("Stop", fullyIdle=False))
+            self.assertEqual(json.loads(busy.stdout), {})
+            canceled = run_script(repo, payload=ag_payload("Stop", terminationReason="USER_CANCELED"))
+            self.assertEqual(json.loads(canceled.stdout), {})
+            stopped = run_script(repo, payload=ag_payload("Stop"))
+            body = json.loads(stopped.stdout)
+            self.assertEqual(body["decision"], "continue")
+            self.assertNotIn("followup_message", body)
+            self.assertIn("new.py:1:", body["reason"])
+            self.assertNotIn("old.py", body["reason"])
+            again = run_script(repo, payload=ag_payload("Stop", continuationActive=True, executionNum=1))
+            self.assertEqual(json.loads(again.stdout), {})
+            (repo / "newer.py").write_text("# newer\n", encoding="utf-8")
+            child = run_script(
+                repo,
+                "--hook",
+                "antigravity",
+                payload=ag_payload("Stop", conversationId="sub-1"),
+            )
+            child_body = json.loads(child.stdout)
+            self.assertEqual(child_body["decision"], "continue")
+            self.assertIn("newer.py:1:", child_body["reason"])
+            self.assertNotIn("new.py", child_body["reason"])
+            self.assertNotIn("old.py", child_body["reason"])
+
+    def test_antigravity_fields_do_not_steal_claude_or_gemini(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_repo(repo)
+            (repo / "old.py").write_text("# old\n", encoding="utf-8")
+            started = run_script(repo, payload=hook_payload("sessionStart"))
+            self.assertEqual(json.loads(started.stdout), {})
+            (repo / "new.py").write_text("# new\n", encoding="utf-8")
+            stopped = run_script(repo, payload=hook_payload("Stop"))
+            body = json.loads(stopped.stdout)
+            self.assertEqual(body["decision"], "block")
+            self.assertIn("new.py:1:", body["reason"])
+            recorded = run_script(repo, payload=hook_payload("AfterAgent", conversation_id="other", session_id="other"))
+            self.assertEqual(json.loads(recorded.stdout), {})
+            (repo / "third.py").write_text("# third\n", encoding="utf-8")
+            gemini = run_script(repo, payload=hook_payload("AfterAgent", conversation_id="other", session_id="other"))
+            gemini_body = json.loads(gemini.stdout)
+            self.assertEqual(gemini_body["decision"], "deny")
+            self.assertIn("third.py:1:", gemini_body["reason"])
 
     def test_hook_json_without_flag_uses_cursor_followup_once(self):
         with tempfile.TemporaryDirectory() as tmp:
