@@ -34,7 +34,7 @@ Hooks 不做事前高危命令拦截（交给宿主原生审批），也不做�
 
 - **Cursor**（`.cursor/hooks.json`）：`stop` 追问必须退出码 `0` 且 stdout 输出 `{"followup_message":"..."}`（非零退出默认放行）。
 - **Claude Code**（`.claude/settings.json`）：`Stop` 追问退出码 `0` 且 stdout 输出 `{"decision":"block","reason":"..."}`，禁止输出 `continue: false`。
-- **Antigravity**（`.agents/hooks.json`）：改后快检挂 `PostToolUse`，`matcher` 为 `write_file|edit_file`，路径取 `toolCall.args.Path`，处理函数放在 `hooks` 里，`timeout` 为 15。命中画皮或超时输出 `{}`；骨架快检失败仍退出码 `0`，用 `overwriteResult` 把失败原文交给 Agent。完工门禁挂 `Stop`，追问必须退出码 `0` 且 stdout 输出 `{"decision":"continue","reason":"..."}`。`SessionStart`、`PreInvocation`、`Stop` 的命令直接放在事件数组里，不要再包一层 `hooks`。不要用 `followup_message`，也不要 `decision` 为 `block` 或 `deny`。非零退出会被忽略并放行。这不是 Gemini CLI。
+- **Antigravity**（`.agents/hooks.json`）：改后快检挂 `PostToolUse`，`matcher` 为 `write_file|edit_file`，路径取 `toolCall.args.Path`，处理函数放在 `hooks` 里，`timeout` 为 15。命中画皮或超时输出 `{}`；骨架快检失败仍退出码 `0`，用 `overwriteResult` 把失败原文交给 Agent。完工门禁挂 `Stop`，追问必须退出码 `0` 且 stdout 输出 `{"decision":"continue","reason":"..."}`。`SessionStart`、`PreInvocation`、`Stop` 的命令直接放在事件数组里，不要再包一层 `hooks`。Windows 命令只能是一条双引号的 `python "<脚本绝对路径>"`，不要 `python3 || python`，不要单引号。不要用 `followup_message`，也不要 `decision` 为 `block` 或 `deny`。非零退出会被忽略并放行。这不是 Gemini CLI。IDE 1.107.0（关于页 2.0.x）在 Windows 上不会启动这些命令。CLI 再把同一钩子合并进 `%USERPROFILE%\.gemini\config\hooks.json`。
 - **其它宿主**（Codex / Copilot / Gemini CLI / Windsurf）：严格对齐 `../dune-init/SKILL.md` 中的事件名与返回协议。
 
 ## 4. 强制红蓝演练与完成

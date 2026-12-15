@@ -576,7 +576,7 @@ def allow_stop(payload: dict) -> bool:
         return True
     if payload.get("terminationReason") in {"USER_CANCELED", "ERROR"}:
         return True
-    return payload.get("fullyIdle") is False
+    return False
 
 
 def continuing(payload: dict) -> bool:
