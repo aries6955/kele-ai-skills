@@ -510,33 +510,39 @@ def is_hook_config(path: Path, rel: str, name: str) -> bool:
     return False
 
 
-def skill_roots(home: Path | None = None, env: dict | None = None) -> tuple[Path, Path, Path]:
+def skill_roots(
+    home: Path | None = None, env: dict | None = None, include_pi: bool = False
+) -> tuple[Path, ...]:
     base = Path(home) if home is not None else Path.home()
     environment = env if env is not None else os.environ
     raw = environment.get("CLAUDE_CONFIG_DIR", "")
     claude_base = raw.strip() if isinstance(raw, str) else ""
     claude = Path(claude_base) if claude_base else base / ".claude"
-    return (
+    roots = (
         base / ".cursor" / "skills",
         claude / "skills",
         base / ".agents" / "skills",
     )
+    return roots + ((base / ".pi" / "agent" / "skills"),) if include_pi else roots
 
 
 def find_upstream(home: Path | None = None, env: dict | None = None) -> dict:
-    cursor_root, claude_root, agents_root = skill_roots(home, env)
+    cursor_root, claude_root, agents_root, pi_root = skill_roots(home, env, include_pi=True)
     cursor_found, cursor_pstack = search_roots([cursor_root, agents_root])
     claude_found, claude_pstack = search_roots([claude_root])
+    pi_found, pi_pstack = search_roots([pi_root])
     result = {}
     for name in UPSTREAM_NAMES:
         result[name] = {
             "cursor": cursor_found.get(name),
             "claude": claude_found.get(name),
+            "pi": pi_found.get(name),
         }
     result["pstack"] = {
         "cursor": primary_pstack(cursor_pstack),
         "claude": primary_pstack(claude_pstack),
-        "map": {"cursor": cursor_pstack, "claude": claude_pstack},
+        "pi": primary_pstack(pi_pstack),
+        "map": {"cursor": cursor_pstack, "claude": claude_pstack, "pi": pi_pstack},
     }
     return result
 

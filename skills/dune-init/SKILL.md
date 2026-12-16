@@ -1,6 +1,6 @@
 ---
 name: dune-init
-description: 用户点名 dune-init 时才执行。初始化时用官方语法器按区间删掉注释和单独成句的说明字符串，并留下写明改法的检查。同一检查只接到当前实际使用的 Agent 结束钩子上，再加 git pre-commit，不为没用到的 Agent 补钩子。结束钩子只追问本轮新出现的注释，同一条只一次，不用没被 gitignore 排除的存量文件反复追问。空项目或新建后端接入 1 个官方 Lint；老项目默认只列出存量命中，用户要求清零时才按模块分批改。
+description: 用户点名 dune-init 时才执行。初始化时用官方语法器按区间删掉注释和单独成句的说明字符串，并留下写明改法的检查。只接 git pre-commit 兜底，不配置宿主结束钩子。空项目或新建后端接入 1 个官方 Lint；老项目默认只列出存量命中，用户要求清零时才按模块分批改。
 disable-model-invocation: true
 ---
 
@@ -44,7 +44,7 @@ disable-model-invocation: true
 
 每个文件删完，立刻用同一解析器再解析。失败就还原该文件。按目录分批，每批之后编译这一批碰到的包。全部完成后跑一次原来的构建。构建失败就撤回最后一批，不手工改逻辑。
 
-然后留一个短检查，分类方式与删除时相同。可删注释，或下面说的单独成句字符串，都失败。报错文案固定为：禁止用注释解释临时补丁或提醒下一个 Agent，请通过命名、类型或测试表达意图并直接修复根因。挂到已有的检查命令上；空项目则挂到上面的串行命令上。这个检查若放在会被 `go build ./...` 编进去的目录，第一行保持 `//go:build ignore`，用 `go run -tags ignore` 运行。只留一条需要人记得去跑的命令不够，按「写完必须检查」挂上钩子。
+然后留一个短检查，分类方式与删除时相同。可删注释，或下面说的单独成句字符串，都失败。报错文案固定为：禁止用注释解释临时补丁或提醒下一个 Agent，请通过命名、类型或测试表达意图并直接修复根因。挂到已有的检查命令上；空项目则挂到上面的串行命令上。这个检查若放在会被 `go build ./...` 编进去的目录，第一行保持 `//go:build ignore`，用 `go run -tags ignore` 运行。只留一条需要人记得去跑的命令不够，按「写完必须检查」挂上钩子——Pi 下只保留 git pre-commit，不配置宿主结束钩子。
 
 用仓库里真实含有 `https://` 或 `#` 颜色的文件确认这些字符还在。
 
@@ -73,30 +73,11 @@ disable-model-invocation: true
 
 ## 写完必须检查
 
-编辑器红线不会替 Agent 跑这条注释检查。检查脚本是本技能目录下的 `scripts/check_comments.py`。在目标仓库根目录执行：先 `python3`，退出码 127 再用 `python`。不写 bash 脚本，也不要再包一层把输出改成追问。已有配置只追加，不覆盖别的键。检查还没在当前改动上跑通时，不要先装会拦住所有后续修改的钩子。
+检查脚本是本技能目录下的 `scripts/check_comments.py`。在目标仓库根目录执行：先 `python3`，退出码 127 再用 `python`。不写 bash 脚本，也不要再包一层把输出改成追问。已有配置只追加，不覆盖别的键。检查还没在当前改动上跑通时，不要先装会拦住所有后续修改的钩子。
 
 不带参数时，只看 `git diff` 的新增行和未跟踪源文件，给初始化当次确认用。有命中就带上那句固定报错和位置，退出码非零。
 
-结束钩子不得因为「没被 gitignore 排除、但本来就有注释」反复追问。那些文件不是这一轮要改的。`.gitignore` 能匹配的文件不查，包括已经跟踪、后来才写进 gitignore 的文件。
-
-钩子命令直接调用该脚本。可以加上 `--hook cursor|claude|codex|copilot|gemini|antigravity`。没加时，只要是钩子把它拉起来的（标准输入是钩子事件，或进程带有钩子环境），脚本也按同样的规则处理。因此技能更新之后，已经指向这份脚本的旧钩子会停掉反复提示，不必为这件事重跑 dune-init。只有钩子调用的是复制进项目里的旧脚本时，才需要再跑一次，把命令改回技能目录里的这份文件。
-
-- 会话一开始把当时的命中记进 `.git`。Cursor 再挂 `sessionStart` 和 `beforeSubmitPrompt`，Claude Code 再挂 `SessionStart` 和 `UserPromptSubmit`，Antigravity 再挂 `SessionStart` 和 `PreInvocation`。这些事件只记录，输出 `{}`，退出码 0。
-- 结束时只追问这份记录之后新出现的命中，同一条只追问一次。Cursor 的 `loop_count` 大于 0，Claude Code、Codex 的 `stop_hook_active` 为真，或 Antigravity 的 `continuationActive` 为真、`executionNum` 大于 0，输出 `{}`。子代理若带了 `modified_files`，只看这些路径。Antigravity 用 `rootConversationId` 把子代理和主会话算成同一次。
-- 结束事件到达时还没有记录：只把当前命中记下来并放行，不用整棵工作区里的存量注释开追问。
-- 认不出的事件、被中止的回合、脚本异常：输出 `{}`，退出码 0。
-
-各家结束时的返回不能混用，用错就等于放行。下面按家列出的写法，只在该家真的用到时才套用。Cursor、Claude Code、Codex、Copilot、Gemini、Antigravity、Windsurf 里没用到的不要写。Antigravity 不是 Gemini CLI，不要套 `.gemini/settings.json` 或 `decision: deny`。
-
-- Cursor：`.cursor/hooks.json` 的 `stop`、`subagentStop`，再加上面两个记录事件。追问时退出码 0，标准输出 `{"followup_message":"..."}`。非零退出默认放行。
-- Claude Code：`.claude/settings.json` 的 `Stop`、`SubagentStop`，再加两个记录事件。追问时退出码 0，标准输出 `{"decision":"block","reason":"..."}`。不要输出 `continue: false`，那会直接结束。
-- Codex：`.codex/hooks.json` 的 `Stop` 和 `SubagentStop`。输出与 Claude Code 相同。不要输出 `continue: false`。没有会话开始事件时，靠「第一次只记录」避免反复追问。项目钩子要等用户在 `/hooks` 里信任之后才会跑。
-- Copilot：`.github/hooks/dune-comments.json`，`version` 为 1，事件 `agentStop` 和 `subagentStop`。追问时退出码 0，标准输出只放一个 `{"decision":"block","reason":"..."}`。这里的退出码 2 不会逼它继续。云端任务还要写 `bash` 字段，内容与 `command` 相同。
-- Gemini CLI：`.gemini/settings.json` 的 `hooks.AfterAgent`。追问时退出码 0，标准输出只放 `{"decision":"deny","reason":"..."}`。不要输出 `continue: false`，那会停下且不重试。其它非零退出只当警告。
-- Antigravity：`.agents/hooks.json`（App、CLI、IDE 同一份工作区文件）。`SessionStart` 和 `PreInvocation` 只记录。`Stop` 追问时退出码 0，标准输出只放 `{"decision":"continue","reason":"..."}`。这三项的命令直接写在事件数组里，不要再套一层 `hooks`。`continuationActive` 为真或 `executionNum` 大于 0 时输出 `{}`。`terminationReason` 为 `USER_CANCELED` 或 `ERROR` 时输出 `{}`。`fullyIdle` 为 false 时仍然追问，很多回合只有这一次 `Stop`。不要输出 `followup_message`，也不要 `decision` 为 `deny` 或 `block`，那些值会直接停掉。非零退出同样直接停掉。Windows 上命令只能是一条 `python "<本技能 scripts/check_comments.py 的绝对路径>" --hook antigravity`。不要写 `python3 || python`，不要用单引号。不要指到项目里只认识 Cursor 的旧脚本，那种脚本不会输出 `continue`。IDE 1.107.0（关于页 2.0.x）在 Windows 上不会启动这份文件里的命令，写对也不跑，需要更新 IDE。CLI 还会读 `%USERPROFILE%\.gemini\config\hooks.json`，工作区文件没有被执行时把同一钩子合并进去，然后完全退出再开。
-- Windsurf：`.windsurf/hooks.json` 的 `pre_write_code`。只看即将写入的那份内容，不要扫仓库里其它没被 gitignore 排除的文件。新增内容里有注释时退出码 2，原因写到标准错误。退出码 0 放行，其它退出码也放行。
-
-提交钩子用同一脚本的 `--pre-commit`，只看 `git diff --cached` 的新增行。没进暂存区的未跟踪文件不算，一个没写进 gitignore 的草稿不能挡住所有提交。已有钩子就追加，不要换掉原来的 hooks 路径。命中时用非零退出码拒绝提交，不跑完整构建。结束钩子只追问一次，所以这道提交钩子必须有。
+Pi 没有宿主结束钩子，只把检查挂到 git pre-commit：提交钩子用同一脚本的 `--pre-commit`，只看 `git diff --cached` 的新增行。没进暂存区的未跟踪文件不算，一个没写进 gitignore 的草稿不能挡住所有提交。已有钩子就追加，不要换掉原来的 hooks 路径。命中时用非零退出码拒绝提交，不跑完整构建。
 
 ## 把一句话写进 Lint
 

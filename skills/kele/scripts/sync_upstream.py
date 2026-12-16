@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         print("这些没有完成：" + "、".join(failures))
         return 1
     print("已处理完。新开一个对话，输入 /kele 。微小改动直接改。Plan 模式只出改造计划。")
-    print("Cursor 里如果同一个名字出现两次，选哪个都可以。")
+    print("同一个名字出现在多个技能目录时，选哪个都可以。")
     return 0
 
 
@@ -104,7 +104,7 @@ def sync_mattpocock() -> bool:
         if not (source / "SKILL.md").is_file():
             print(f"上游目录变了，找不到 {rel}", file=sys.stderr)
             return False
-        if not copy_skill(source, name):
+        if not copy_skill(source, name, include_pi=True):
             return False
         copied.append(name)
     print("已安装：" + "、".join(copied))
@@ -129,7 +129,7 @@ def sync_pstack() -> bool:
         if not explicit_skill(skill):
             print(f"跳过 {name}：没有关闭自动触发。")
             continue
-        if not copy_skill(source, name):
+        if not copy_skill(source, name, include_pi=True):
             return False
         copied.append(name)
     if not copied:
@@ -153,7 +153,7 @@ def sync_gstack() -> bool:
         if not (source / "SKILL.md").is_file():
             print(f"找不到 gstack 的 {name}", file=sys.stderr)
             return False
-        if not copy_skill(source, name):
+        if not copy_skill(source, name, include_pi=True):
             return False
         copied.append(name)
     print("已安装：" + "、".join(copied))
@@ -161,17 +161,16 @@ def sync_gstack() -> bool:
     return True
 
 
-def skill_roots(home: Path | None = None, env: dict[str, str] | None = None) -> tuple[Path, Path, Path]:
+def skill_roots(
+    home: Path | None = None, env: dict[str, str] | None = None, include_pi: bool = False
+) -> tuple[Path, ...]:
     base = Path(home) if home is not None else Path.home()
     environment = env if env is not None else os.environ
     raw = environment.get("CLAUDE_CONFIG_DIR", "")
     claude_base = raw.strip() if isinstance(raw, str) else ""
     claude = Path(claude_base) if claude_base else base / ".claude"
-    return (
-        base / ".cursor" / "skills",
-        claude / "skills",
-        base / ".agents" / "skills",
-    )
+    roots = (base / ".cursor" / "skills", claude / "skills", base / ".agents" / "skills")
+    return roots + ((base / ".pi" / "agent" / "skills"),) if include_pi else roots
 
 
 def explicit_skill(path: Path) -> bool:
@@ -263,11 +262,11 @@ def publish_local() -> bool:
     return ok
 
 
-def copy_skill(source: Path, name: str) -> bool:
+def copy_skill(source: Path, name: str, include_pi: bool = False) -> bool:
     if not name.replace("-", "").isalnum() or name.startswith("-") or name.endswith("-") or "--" in name:
         print(f"技能名不合法：{name}", file=sys.stderr)
         return False
-    for root in skill_roots():
+    for root in skill_roots(include_pi=include_pi):
         root.mkdir(parents=True, exist_ok=True)
         dest = root / name
         if source.resolve() == dest.resolve():
